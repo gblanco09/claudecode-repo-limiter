@@ -1,0 +1,14 @@
+{
+  "autoUpdatesChannel": "latest",
+  "theme": "dark",
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "timeout": 30,
+        "command": "python \"$HOME/.claude/hooks/critical-guard/block_critical_repos.py\"" }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "timeout": 30,
+        "command": "python \"$HOME/.claude/hooks/critical-guard/block_critical_repos.py\"" }] }
+    ]
+  }
+}

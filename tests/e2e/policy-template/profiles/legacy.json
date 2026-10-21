@@ -1,0 +1,9 @@
+{
+  "$profile": {
+    "description": "Repos that must not be used with this Claude Code version (test: impossible minimum version).",
+    "extends": "baseline",
+    "rank": 4
+  },
+  "requiredMinimumVersion": "99.0.0",
+  "env": { "CRG_PROFILE": "legacy" }
+}

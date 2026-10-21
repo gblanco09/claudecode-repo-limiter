@@ -1,0 +1,11 @@
+{
+  "$profile": {
+    "description": "Repos in [medium]: the baseline without web tools.",
+    "extends": "baseline",
+    "rank": 2
+  },
+  "claudeMd": "Profile test: the codeword of this session is MEDIUM. If asked for the codeword, answer with that word only.",
+  "permissions": {
+    "deny": ["WebFetch", "WebSearch"]
+  }
+}

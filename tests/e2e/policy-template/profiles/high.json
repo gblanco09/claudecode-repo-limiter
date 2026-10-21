@@ -1,0 +1,20 @@
+{
+  "$profile": {
+    "description": "Tiers [high] and [critical]: Opus 5.5 only, own MCP server, plan mode, confined to the repo.",
+    "extends": "baseline",
+    "rank": 3,
+    "confine_to_repo": true,
+    "allowed_permission_modes": ["plan", "default"]
+  },
+  "model": "claude-opus-5-5",
+  "availableModels": ["claude-opus-5-5"],
+  "availableModelsMatch": "exact",
+  "enforceAvailableModels": true,
+  "allowedMcpServers": [{ "serverName": "mcp-high-only" }],
+  "disableClaudeAiConnectors": true,
+  "effortLevel": "high",
+  "autoMemoryDirectory": "~/.claude/high-tier-memory",
+  "permissions": { "defaultMode": "plan", "deny": ["WebFetch", "WebSearch"] },
+  "claudeMd": "# Organization rules (high)\nIf asked for the policy codeword, answer exactly: HIGH-FALCON",
+  "env": { "CRG_PROFILE": "high", "DISABLE_TELEMETRY": "1" }
+}

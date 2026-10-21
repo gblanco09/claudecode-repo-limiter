@@ -1,0 +1,13 @@
+# Repos that get a profile of their own instead of their tier's profile.
+# One clone URL (or local path) per line under a [profile] header; the header names a file
+# in profiles/. A line here always wins over the repo's tier profile, whatever the ranks;
+# what the hook allows still comes from the tier in critical-repos.txt.
+#
+# Optional on the same line: root=<sha> (repeatable) gives the root commit directly, for
+# repos the build can't clone. Otherwise build.py clones the history (no file contents)
+# to read the root commits, like the guard's build_policy.py.
+# Admin-side only: the build hashes every identity before anything ships.
+#
+# Example (create profiles/legacy.json first):
+#   [legacy]
+#   https://github.com/acme/legacy-app.git

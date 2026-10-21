@@ -1,0 +1,15 @@
+{
+  "$profile": {
+    "description": "Tier [medium]: Sonnet only by default, no web tools, no bundled skills, no auto memory.",
+    "extends": "baseline",
+    "rank": 2
+  },
+  "model": "claude-sonnet-5-5",
+  "deniedModels": ["claude-haiku-5-5"],
+  "enableArtifact": false,
+  "disableBundledSkills": true,
+  "autoMemoryEnabled": false,
+  "permissions": { "deny": ["WebFetch", "WebSearch"] },
+  "claudeMd": "# Organization rules (medium)\nIf asked for the policy codeword, answer exactly: MEDIUM-OTTER",
+  "env": { "CRG_PROFILE": "medium" }
+}

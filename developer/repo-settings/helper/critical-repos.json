@@ -1,0 +1,244 @@
+{
+  "fail_closed": true,
+  "hash": {
+    "algorithm": "scrypt",
+    "n": 16384,
+    "r": 8,
+    "p": 1,
+    "salt": "698c5c3c6fda7a2e1fcb02c7839a8552"
+  },
+  "tool_sets": {
+    "read": {
+      "description": "Calls that only read. A Bash/PowerShell call counts only if every part of the command is in \"commands\" (git, sed, find, sort... also pass the guard's own checks).",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "LS",
+        "NotebookRead",
+        "WebFetch",
+        "WebSearch",
+        "ToolSearch",
+        "TodoWrite",
+        "TaskCreate",
+        "TaskGet",
+        "TaskList",
+        "TaskUpdate",
+        "TaskOutput",
+        "AskUserQuestion",
+        "EnterPlanMode",
+        "ExitPlanMode",
+        "Agent",
+        "Task",
+        "SendMessage",
+        "ListAgents",
+        "Skill",
+        "mcp__ide__getDiagnostics"
+      ],
+      "commands": [
+        "ls",
+        "cat",
+        "head",
+        "tail",
+        "wc",
+        "grep",
+        "egrep",
+        "fgrep",
+        "pwd",
+        "cd",
+        "echo",
+        "printf",
+        "stat",
+        "du",
+        "df",
+        "diff",
+        "cmp",
+        "which",
+        "whoami",
+        "basename",
+        "dirname",
+        "realpath",
+        "readlink",
+        "cut",
+        "tr",
+        "nl",
+        "column",
+        "tac",
+        "rev",
+        "md5sum",
+        "sha1sum",
+        "sha256sum",
+        "sha512sum",
+        "cksum",
+        "true",
+        "false",
+        "test",
+        "[",
+        "printenv",
+        "jq",
+        "uname",
+        "type",
+        "expr",
+        "id",
+        "groups",
+        "paste",
+        "seq",
+        "numfmt",
+        "od",
+        "hexdump",
+        "strings",
+        "ps",
+        "nproc",
+        "arch",
+        "sleep",
+        "whereis",
+        "rg",
+        "find",
+        "sort",
+        "uniq",
+        "tree",
+        "base64",
+        "file",
+        "date",
+        "hostname",
+        "sed",
+        "git",
+        "xargs",
+        "timeout",
+        "nice",
+        "stdbuf",
+        "time",
+        "command",
+        "builtin",
+        "env",
+        "get-childitem",
+        "gci",
+        "dir",
+        "get-content",
+        "gc",
+        "select-string",
+        "sls",
+        "get-item",
+        "gi",
+        "get-itemproperty",
+        "gp",
+        "test-path",
+        "resolve-path",
+        "rvpa",
+        "get-location",
+        "gl",
+        "set-location",
+        "sl",
+        "chdir",
+        "push-location",
+        "pushd",
+        "pop-location",
+        "popd",
+        "measure-object",
+        "measure",
+        "select-object",
+        "select",
+        "where-object",
+        "where",
+        "?",
+        "sort-object",
+        "group-object",
+        "group",
+        "format-table",
+        "ft",
+        "format-list",
+        "fl",
+        "format-wide",
+        "fw",
+        "out-string",
+        "out-host",
+        "write-output",
+        "write-host",
+        "compare-object",
+        "compare",
+        "get-filehash",
+        "get-command",
+        "gcm",
+        "get-help",
+        "convertto-json",
+        "convertfrom-json",
+        "get-date",
+        "get-unique",
+        "gu"
+      ]
+    }
+  },
+  "unlisted": {
+    "description": "Repos that are in no tier.",
+    "rules": [
+      {
+        "match": "*",
+        "action": "allow"
+      }
+    ]
+  },
+  "tiers": {
+    "critical": {
+      "message": "This repository is classified as Critical by Security. Claude Code is not permitted to read, modify or run commands in it. Contact security@acme.example if you need an exception.",
+      "prompt": "deny",
+      "rules": [
+        {
+          "match": "*",
+          "action": "deny"
+        }
+      ],
+      "remotes": [
+        "71663db72bb6fea45033edb93839e37b66e9fe4837c7f59d63a870836146ce98",
+        "3d8740d26056661c0ab6861ad5bec8c881f4512e9f85f43e36c611244e3dd50e"
+      ],
+      "root_commits": [
+        "78544a5119b5f51fd61cfbbbefe2e777308744aa1c8885466f2c0772f2b6d84d",
+        "a814cc1f008ef29b76b3133de514880e8285ade19c5fd266113270796aad50c5"
+      ]
+    },
+    "high": {
+      "message": "This repository is classified as High. Claude Code may only read it; changes and commands that write are blocked.",
+      "prompt": "allow",
+      "rules": [
+        {
+          "match": "@read",
+          "action": "allow"
+        },
+        {
+          "match": "*",
+          "action": "deny"
+        }
+      ],
+      "remotes": [
+        "1fc587a8075428492a2d77b90cd746a2a56a9da8640591ea8038499df63cd873"
+      ],
+      "root_commits": [
+        "405b7f3c9b9e9eb6ab0d124e01f4580eb836520608f44d110fc627e7ad4386e2"
+      ]
+    },
+    "medium": {
+      "message": "This repository is classified as Medium. Changes and commands that write need your explicit approval.",
+      "prompt": "allow",
+      "rules": [
+        {
+          "match": "@read",
+          "action": "allow"
+        },
+        {
+          "match": "*",
+          "action": "ask"
+        }
+      ],
+      "remotes": [
+        "a2dd0efea2c2782082b8db597fed9ae2890ba9c7242c7e16f2717ad0f92fdeab"
+      ],
+      "root_commits": [
+        "0f593381d01fe56c2da76fe79b6a3be3950848cea92a9d7177dbe8bbe0e1a12a"
+      ]
+    }
+  },
+  "version": {
+    "built_at": "2026-10-20T07:46:58Z",
+    "id": "e56339a88d4241dd"
+  }
+}

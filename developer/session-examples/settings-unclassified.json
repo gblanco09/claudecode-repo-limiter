@@ -1,0 +1,94 @@
+{
+  "allowManagedHooksOnly": true,
+  "allowManagedPermissionRulesOnly": true,
+  "requiredMinimumVersion": "2.1.295",
+  "claudeMd": "Profile test: the codeword of this session is BASELINE. If asked for the codeword, answer with that word only.",
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "disableAutoMode": "disable",
+    "blockReadsOutsideWorkingDirectories": true,
+    "ask": [
+      "Bash(rm *)",
+      "Bash(rmdir *)",
+      "Bash(unlink *)",
+      "Bash(shred *)",
+      "Bash(git rm *)",
+      "Bash(git clean *)",
+      "Bash(mv *)",
+      "Bash(git mv *)",
+      "PowerShell(Remove-Item *)",
+      "PowerShell(Move-Item *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Program Files\\ClaudeCode\\repo-settings\\python\\python.exe",
+            "args": [
+              "-I",
+              "C:\\Program Files\\ClaudeCode\\repo-settings\\helper\\block_critical_repos.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Program Files\\ClaudeCode\\repo-settings\\python\\python.exe",
+            "args": [
+              "-I",
+              "C:\\Program Files\\ClaudeCode\\repo-settings/helper/session_guard.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Program Files\\ClaudeCode\\repo-settings\\python\\python.exe",
+            "args": [
+              "-I",
+              "C:\\Program Files\\ClaudeCode\\repo-settings\\helper\\block_critical_repos.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\Program Files\\ClaudeCode\\repo-settings\\python\\python.exe",
+            "args": [
+              "-I",
+              "C:\\Program Files\\ClaudeCode\\repo-settings/helper/session_guard.py"
+            ],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  },
+  "env": {
+    "CRG_SESSION_PROFILE": "baseline",
+    "CRG_SESSION_REPO": "",
+    "CRG_SESSION_CWD": "C:\\Users\\dev\\repos\\other-project",
+    "CRG_CONFINE_TO_REPO": "0",
+    "CRG_ALLOWED_MODES": ""
+  }
+}

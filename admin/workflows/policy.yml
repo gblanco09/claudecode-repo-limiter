@@ -1,0 +1,107 @@
+# Workflow for the ADMIN repo (copy it to .github/workflows/policy.yml there; it doesn't run here).
+#
+# The admin repo holds what admin/ holds in this repo: policy/ (critical-repos.txt,
+# profiles/*.json, repo-profiles.txt, policy.json), tools/ and README.md. The endpoint code
+# (guard/ and helper/) stays in this logic repo; the workflow checks it out to read the guard's
+# repo matching and the helper's profile merge, so a policy is validated with the code that will
+# run it.
+#
+# Pull requests: tools/build.py --check --strict. Broken JSON, a typo in a key, a key that can't
+# apply per repo, a broken "extends" or an unknown profile fails the check, so it can't be
+# merged (protect main and require this check).
+# Push to main: build the files the endpoints get and publish them, with SHA256SUMS, on the
+# "policy-latest" release, where the MDM picks them up:
+#   critical-repos.json -> <install folder>\helper\      repo-settings.json -> <install folder>\policy\
+# (see developer/README.md in the logic repo for the endpoint layout).
+#
+# Repository variables: LOGIC_REPO (owner/name of the logic repo), optional LOGIC_REF (default main).
+# Secret POLICY_READ_TOKEN: fine-grained, read-only "Contents" on the logic repo and on every
+# listed repo (the build clones their history, no file contents, to read root commits).
+name: Repo settings policy
+
+on:
+  pull_request:
+    paths: ["policy/**", "tools/**", ".github/workflows/**"]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create/update the policy-latest release (push only)
+
+concurrency:
+  group: policy-release-${{ github.event_name }}
+  cancel-in-progress: false
+
+env:
+  CRG_LOGIC_DIR: ${{ github.workspace }}/logic
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check out the logic repo (guard + helper)
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.LOGIC_REPO }}
+          ref: ${{ vars.LOGIC_REF || 'main' }}
+          token: ${{ secrets.POLICY_READ_TOKEN || github.token }}
+          path: logic
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Validate the policy
+        run: python tools/build.py --check --strict
+
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check out the logic repo (guard + helper)
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.LOGIC_REPO }}
+          ref: ${{ vars.LOGIC_REF || 'main' }}
+          token: ${{ secrets.POLICY_READ_TOKEN || github.token }}
+          path: logic
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Give git read access to the listed repos
+        env:
+          TOKEN: ${{ secrets.POLICY_READ_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::POLICY_READ_TOKEN not set: private repos in the lists will fail to build"
+            exit 0
+          fi
+          git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global --add url."https://x-access-token:${TOKEN}@github.com/".insteadOf "git@github.com:"
+      - name: Build the endpoint policy files
+        run: python tools/build.py --out out --strict
+      - name: Publish to the policy-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum critical-repos.json repo-settings.json > SHA256SUMS
+          id=$(python -c "import json; print(json.load(open('repo-settings.json'))['version']['id'])")
+          notes="repo-settings policy ${id}, built from ${GITHUB_SHA} by run ${GITHUB_RUN_ID}"
+          if gh release view policy-latest >/dev/null 2>&1; then
+            gh release edit policy-latest --notes "$notes"
+          else
+            gh release create policy-latest --title "Latest policy" --notes "$notes"
+          fi
+          gh release upload policy-latest critical-repos.json repo-settings.json SHA256SUMS --clobber
+          echo "Published repo-settings policy ${id}" >> "$GITHUB_STEP_SUMMARY"

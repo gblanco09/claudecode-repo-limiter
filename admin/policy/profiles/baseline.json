@@ -1,0 +1,26 @@
+{
+  "$profile": {
+    "description": "Every session gets this, and every other profile extends it.",
+    "rank": 0
+  },
+  "allowManagedHooksOnly": true,
+  "allowManagedPermissionRulesOnly": true,
+  "requiredMinimumVersion": "2.1.295",
+  "claudeMd": "Profile test: the codeword of this session is BASELINE. If asked for the codeword, answer with that word only.",
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "disableAutoMode": "disable",
+    "blockReadsOutsideWorkingDirectories": true,
+    "ask": [
+      "Bash(rm *)", "Bash(rmdir *)", "Bash(unlink *)", "Bash(shred *)", "Bash(git rm *)",
+      "Bash(git clean *)", "Bash(mv *)", "Bash(git mv *)",
+      "PowerShell(Remove-Item *)", "PowerShell(Move-Item *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "${CRG_PYTHON}",
+      "args": ["-I", "${CRG_GUARD}"], "timeout": 30, "onFailure": "block" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "${CRG_PYTHON}",
+      "args": ["-I", "${CRG_GUARD}"], "timeout": 30, "onFailure": "block" }] }]
+  }
+}

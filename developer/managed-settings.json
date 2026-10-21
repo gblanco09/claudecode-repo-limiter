@@ -1,0 +1,7 @@
+{
+  "policyHelper": {
+    "path": "C:\\Program Files\\ClaudeCode\\repo-settings\\crg-policy-helper.exe",
+    "timeoutMs": 15000,
+    "refreshIntervalMs": 900000
+  }
+}

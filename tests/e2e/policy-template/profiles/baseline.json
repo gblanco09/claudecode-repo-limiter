@@ -1,0 +1,32 @@
+{
+  "$profile": {
+    "description": "Applies to every session that isn't in a repo with its own profile. TEST values: MCP limited to mcp-common, probe hooks run from the e2e kit folder (user-writable).",
+    "rank": 0
+  },
+  "allowManagedHooksOnly": true,
+  "allowManagedPermissionRulesOnly": true,
+  "requiredMinimumVersion": "2.1.295",
+  "availableModels": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+  "allowManagedMcpServersOnly": true,
+  "allowedMcpServers": [{ "serverName": "mcp-common" }],
+  "claudeMd": "# Organization rules (baseline)\nIf asked for the policy codeword, answer exactly: BASELINE-HERON",
+  "env": { "CRG_PROFILE": "baseline", "CRG_E2E_LOG": "${E2E}/logs/session-hook.jsonl" },
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "disableAutoMode": "disable",
+    "blockReadsOutsideWorkingDirectories": true,
+    "ask": ["Bash(rm *)", "Bash(rmdir *)", "Bash(unlink *)", "Bash(shred *)", "Bash(git rm *)",
+            "Bash(git clean *)", "Bash(mv *)", "Bash(git mv *)",
+            "PowerShell(Remove-Item *)", "PowerShell(Move-Item *)"]
+  },
+  "hooks": {
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "${CRG_PYTHON}",
+      "args": ["-I", "${CRG_GUARD}"], "timeout": 30, "onFailure": "block" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "${CRG_PYTHON}",
+      "args": ["-I", "${CRG_GUARD}"], "timeout": 30, "onFailure": "block" },
+      { "type": "command", "command": "python",
+      "args": ["-I", "${E2E_KIT}/session_probe_hook.py"] }] }],
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "python",
+      "args": ["-I", "${E2E_KIT}/session_probe_hook.py"] }] }]
+  }
+}

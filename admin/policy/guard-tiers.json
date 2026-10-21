@@ -1,0 +1,57 @@
+{
+  "description": "What each tier allows. Tiers are listed strictest first: a repo listed in two tiers gets the first. Rules are checked in order and the first match decides: allow, ask (the developer approves) or deny.",
+  "tool_sets": {
+    "read": {
+      "description": "Calls that only read. A Bash/PowerShell call counts only if every part of the command is in \"commands\" (git, sed, find, sort... also pass the guard's own checks).",
+      "tools": [
+        "Read", "Grep", "Glob", "LS", "NotebookRead", "WebFetch", "WebSearch", "ToolSearch",
+        "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TaskOutput",
+        "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "Agent", "Task", "SendMessage",
+        "ListAgents", "Skill", "mcp__ide__getDiagnostics"
+      ],
+      "commands": [
+        "ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "pwd", "cd", "echo",
+        "printf", "stat", "du", "df", "diff", "cmp", "which", "whoami", "basename", "dirname",
+        "realpath", "readlink", "cut", "tr", "nl", "column", "tac", "rev", "md5sum", "sha1sum",
+        "sha256sum", "sha512sum", "cksum", "true", "false", "test", "[", "printenv", "jq",
+        "uname", "type", "expr", "id", "groups", "paste", "seq", "numfmt", "od", "hexdump",
+        "strings", "ps", "nproc", "arch", "sleep", "whereis", "rg", "find", "sort", "uniq",
+        "tree", "base64", "file", "date", "hostname", "sed", "git", "xargs", "timeout", "nice",
+        "stdbuf", "time", "command", "builtin", "env", "get-childitem", "gci", "dir",
+        "get-content", "gc", "select-string", "sls", "get-item", "gi", "get-itemproperty", "gp",
+        "test-path", "resolve-path", "rvpa", "get-location", "gl", "set-location", "sl",
+        "chdir", "push-location", "pushd", "pop-location", "popd", "measure-object", "measure",
+        "select-object", "select", "where-object", "where", "?", "sort-object", "group-object",
+        "group", "format-table", "ft", "format-list", "fl", "format-wide", "fw", "out-string",
+        "out-host", "write-output", "write-host", "compare-object", "compare", "get-filehash",
+        "get-command", "gcm", "get-help", "convertto-json", "convertfrom-json", "get-date",
+        "get-unique", "gu"
+      ]
+    }
+  },
+  "unlisted": {
+    "description": "Repos that are in no tier.",
+    "rules": [{ "match": "*", "action": "allow" }]
+  },
+  "tiers": {
+    "critical": {
+      "message": "This repository is classified as Critical by Security. Claude Code is not permitted to read, modify or run commands in it. Contact security@acme.example if you need an exception.",
+      "prompt": "deny",
+      "rules": [{ "match": "*", "action": "deny" }]
+    },
+    "high": {
+      "message": "This repository is classified as High. Claude Code may only read it; changes and commands that write are blocked.",
+      "rules": [
+        { "match": "@read", "action": "allow" },
+        { "match": "*", "action": "deny" }
+      ]
+    },
+    "medium": {
+      "message": "This repository is classified as Medium. Changes and commands that write need your explicit approval.",
+      "rules": [
+        { "match": "@read", "action": "allow" },
+        { "match": "*", "action": "ask" }
+      ]
+    }
+  }
+}

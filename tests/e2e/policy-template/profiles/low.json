@@ -1,0 +1,18 @@
+{
+  "$profile": {
+    "description": "Low-risk repos: one more MCP server than the baseline, Explanatory style, French.",
+    "extends": "baseline",
+    "rank": 1
+  },
+  "allowedMcpServers+": [{ "serverName": "mcp-low-extra" }],
+  "outputStyle": "Explanatory",
+  "viewMode": "verbose",
+  "language": "french",
+  "effortLevel": "low",
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "additionalDirectories": ["${E2E}/tmp-outside"]
+  },
+  "claudeMd": "# Organization rules (low)\nIf asked for the policy codeword, answer exactly: LOW-PELICAN",
+  "env": { "CRG_PROFILE": "low" }
+}
