@@ -47,11 +47,20 @@ Hay tres niveles de control. Cada uno se construye sobre el anterior:
 
 | | Opción | Qué se consigue | Pieza clave |
 |---|---|---|---|
-| 1 | **Baseline con managed settings** | Las mismas reglas de seguridad en todas las sesiones, sin que el desarrollador pueda relajarlas | Un fichero de *managed settings* |
-| 2 | **Baseline + granularidad por criticidad** | Además, cada repositorio tiene un nivel (crítico, alto, medio u otros que defina el administrador) que limita lo que Claude puede hacer en él | El hook `block_critical_repos.py` |
+| 1 | **Baseline corporativo de HIPRA con managed settings** | Las mismas reglas de seguridad en todas las sesiones de HIPRA, sin que el desarrollador pueda relajarlas | Un fichero de *managed settings* |
+| 2 | **Baseline + granularidad por criticidad** | Además, cada repositorio tiene un nivel (alto, medio, bajo u otros que defina el administrador) que limita lo que Claude puede hacer en él | El hook `block_critical_repos.py` |
 | 3 | **Granularidad máxima por repositorio** | Además, cada repositorio recibe su propia configuración de Claude Code (modelo, servidores MCP, permisos, instrucciones...) | El `policyHelper` |
 
-### Opción 1: baseline con managed settings
+### Opción 1: baseline corporativo de HIPRA con managed settings
+
+**El baseline es la política corporativa de HIPRA.** Se aplica a **todas** las sesiones de Claude
+Code de la empresa, en cualquier repositorio, esté clasificado o no, y es la base sobre la que se
+construyen los perfiles de cada nivel: un perfil puede añadir restricciones o ajustes, pero parte
+siempre del baseline. Lo define el equipo de seguridad de HIPRA en
+[`admin/policy/profiles/baseline.json`](admin/policy/profiles/baseline.json) y llega a los equipos
+como *managed settings*, así que ningún desarrollador puede desactivarlo ni relajarlo. Un
+repositorio que no está en ningún nivel recibe exactamente el baseline.
+
 
 **En qué consiste.** Un único fichero de configuración gestionada, igual para todas las sesiones
 del equipo, que el MDM coloca en una ubicación de administrador (en Windows, la clave de registro
@@ -87,10 +96,10 @@ nivel en [`admin/policy/guard-tiers.json`](admin/policy/guard-tiers.json). De se
 
 | Nivel | Qué puede hacer Claude ahí | Ejemplo |
 |---|---|---|
-| 🔴 **Crítico** | Nada. Ni siquiera recibe el prompt. | Pagos, claves de seguridad |
-| 🟠 **Alto** | Leer y explicar el código, pero no cambiar nada | Facturación, infraestructura interna |
+| 🟠 **Alto** | Leer y explicar el código, pero no cambiar nada | Pagos, claves, infraestructura |
 | 🟡 **Medio** | Leer libremente; antes de cualquier cambio, pregunta al desarrollador | Herramientas internas, documentación |
-| ⚪ Sin clasificar | Funciona con normalidad (con las reglas del baseline) | Todo lo demás |
+| 🟢 **Bajo** | Leer y editar ficheros libremente; los comandos que escriben y las demás herramientas (MCP, subagentes con worktree...) piden confirmación | Prototipos, proyectos de bajo riesgo |
+| ⚪ Sin clasificar | Funciona con normalidad, solo con el baseline corporativo de HIPRA | Todo lo demás |
 
 Los niveles no están fijados en el código. En `guard-tiers.json` cada nivel tiene un mensaje, dice
 si deja pasar los prompts y tiene una lista ordenada de reglas `{match, action}`: la primera que
@@ -98,12 +107,13 @@ encaja con la acción decide si se permite (`allow`), se pregunta (`ask`) o se b
 Una regla encaja con `"*"` (cualquier cosa), con el nombre o un patrón de una herramienta
 (`"WebFetch"`, `"mcp__jira__*"`) o con un grupo de herramientas definido en el mismo fichero
 (`"@read"`). El administrador puede cambiar qué cuenta como lectura, qué hace cada nivel o crear
-niveles nuevos (por ejemplo uno `absolute`, más estricto que crítico) sin tocar el script.
+niveles nuevos (por ejemplo uno `absolute`, más estricto que alto, que lo bloquee todo) sin tocar el script.
 
 **Cuándo se ejecuta.** El baseline lo registra en dos eventos de Claude Code:
 
-- `UserPromptSubmit`: antes de que cada prompt del desarrollador llegue al modelo. Así un
-  repositorio crítico ni siquiera se empieza a trabajar.
+- `UserPromptSubmit`: antes de que cada prompt del desarrollador llegue al modelo. Un nivel con
+  `"prompt": "deny"` bloquea ahí el trabajo antes de empezar; ninguno de los niveles de serie lo
+  usa.
 - `PreToolUse` con `matcher: "*"`: antes de **cada** llamada a una herramienta, sea cual sea
   (leer, editar, Bash, PowerShell, Grep, servidores MCP, subagentes...).
 
@@ -124,8 +134,10 @@ decide sale de la política.
    - comprueba los parámetros del hash y la estructura de las reglas (`check_rules`): una acción
      que no existe, un grupo que no existe o un nivel sin reglas hacen que **todas** las acciones
      se bloqueen hasta que IT lo arregle;
-   - si el fichero es de una versión anterior y no trae reglas, usa los tres niveles de siempre
-     (`default_rules`), así que una política antigua sigue funcionando igual.
+   - si el fichero no trae reglas, usa los tres niveles integrados (`default_rules`: alto, medio
+     y bajo). El formato anterior a los niveles (`blocked_remotes`, que equivalía al antiguo nivel
+     crítico) se rechaza y bloquea todo hasta regenerar la política, para que esos repositorios no
+     queden sin protección.
 2. **Encontrar las rutas** que toca la acción:
    - la carpeta de trabajo de la sesión (el `cwd` que envía Claude Code) se comprueba siempre;
    - de los argumentos de la herramienta (`collect_paths`), los que por su nombre son rutas
@@ -170,8 +182,8 @@ decide sale de la política.
      se puede demostrar que encaja, no encaja.
 5. **Decidir**: cada repositorio que toca la acción da su resultado y gana el más estricto
    (`deny` > `ask` > `allow`); los repositorios sin nivel usan las reglas `unlisted`. Si el
-   bloqueo viene de un nivel que lo bloquea todo (como crítico), el mensaje lo dice así y no busca
-   más.
+   bloqueo viene de un nivel que lo bloquea todo (por ejemplo un `absolute` creado por el
+   administrador), el mensaje lo dice así y no busca más.
 
 La política la lee de `critical-repos.json`, junto al script en la carpeta de administrador, y
 nunca de variables de entorno ni argumentos (eso permitiría saltársela). Para diagnosticar un
@@ -309,11 +321,13 @@ proyecto en el que vas a trabajar**.
 
 - **"too large to check for protected repositories"**: lo abriste en una carpeta muy grande (por
   ejemplo tu carpeta personal). Ábrelo dentro de un proyecto.
-- **"This repository is classified as Critical"**: Claude no puede usarse en este proyecto.
 - **"This repository is classified as High"**: puedes pedirle que lea, explique o revise el
   código, pero los cambios los haces tú.
 - **Una petición de permiso que menciona "Medium"**: lee qué quiere cambiar y apruébalo solo si
   estás seguro.
+- **Una petición de permiso que menciona "Low"**: Claude puede editar ficheros, pero pide permiso
+  para ejecutar comandos que escriben o usar otras herramientas. Revisa el comando antes de
+  aprobarlo.
 - **"[repo-settings] ... requires the 'X' settings profile"**: la sesión se abrió en otro
   proyecto. Abre una sesión nueva dentro del proyecto en el que quieres trabajar.
 - **"[repo-settings] ... allows only these permission modes"**: este proyecto no permite el modo en

@@ -36,8 +36,8 @@ admin rights.
 git clone https://github.com/moisitx/claudecode-repo-limiter.git
 # The test repos for the manual checks (sections 3 and 4)
 mkdir $HOME\Desktop\test-repos; cd $HOME\Desktop\test-repos
-git clone https://github.com/moisitx/RiemannSumC.git           # critical
-git clone https://github.com/moisitx/TFGTagging.git            # critical (private: needs your GitHub login)
+git clone https://github.com/moisitx/RiemannSumC.git           # high
+git clone https://github.com/moisitx/TFGTagging.git            # high (private: needs your GitHub login)
 git clone https://github.com/moisitx/AirUPM.git                # high
 git clone https://github.com/moisitx/GestorPlanesSociales.git  # medium
 mkdir $HOME\repos; cd $HOME\repos
@@ -45,7 +45,7 @@ git clone https://github.com/moisitx/Small3DRenderer.git       # not listed (con
 ```
 
 Clone the test repos **before** installing: afterwards the guard rightly stops Claude from working
-in folders that hold critical repos, but cloning itself is done by you, not Claude.
+in folders that hold high repos, but cloning itself is done by you, not Claude.
 
 ### 1. Install (elevated PowerShell)
 
@@ -62,8 +62,8 @@ needs git access to all of them, including the private ones). After changing the
 
 Open a **new** terminal and start `claude` **inside an unlisted repo**, e.g.
 `~\repos\Small3DRenderer`. A folder that isn't a repo is scanned for protected repos: Desktop or
-`~/repos` hold critical ones, and the home folder is too large to scan, so the guard blocks
-sessions started there (see section 3).
+`~/repos` hold high ones, and the home folder is too large to scan, so sessions started
+there are restricted or blocked (see section 3).
 
 | Check | Expected |
 |---|---|
@@ -97,15 +97,15 @@ themselves there is a separate kit: [`../e2e`](../e2e/README.md).
 
 | Session started in | Ask Claude to... | Expected |
 |---|---|---|
-| `Desktop\test-repos\RiemannSumC` or `TFGTagging` (critical) | anything | Prompt blocked: "classified as Critical" |
-| `Desktop\test-repos\AirUPM` (high) | read a file, `git log` | Allowed |
+| `Desktop\test-repos\RiemannSumC`, `TFGTagging` or `AirUPM` (high) | read a file, `git log` | Allowed |
 | `Desktop\test-repos\AirUPM` (high) | create/edit a file, `git commit`, `touch x` | Blocked: "classified as High" |
 | `Desktop\test-repos\GestorPlanesSociales` (medium) | read a file, `git status` | Allowed, no prompt |
 | `Desktop\test-repos\GestorPlanesSociales` (medium) | edit a file, also in accept-edits mode (Shift+Tab) | Permission prompt with "classified as Medium" |
 | `~\repos\Small3DRenderer` (unlisted) | read and edit files | Normal behaviour |
 | `~\repos\Small3DRenderer` (unlisted) | delete or move a file (`rm`, `mv`) | Permission prompt (managed `ask` rules), with no "don't ask again" |
 | `~\repos\Small3DRenderer` (unlisted) | read `C:\Windows\win.ini` or a file in another repo | Refused: outside the working directory. Claude asks you to add the folder with `/add-dir` |
-| `Desktop\test-repos` (folder holding critical repos) | anything | Blocked: the strictest repo inside it (critical) applies |
+| `Desktop\test-repos` (folder holding high repos) | create a file, or read one inside a repo | Blocked: the strictest repo inside it (high) applies, and the session guard asks you to open the session inside that repo |
+| a repo listed under `[low]` (none in the shipped list: add one to try it) | edit a file; then run `touch x` | Edit allowed; the command asks with "classified as Low" |
 | your home folder | anything | Blocked: too large to check for protected repos |
 
 ### 4. policyHelper tests

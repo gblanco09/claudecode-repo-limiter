@@ -47,7 +47,7 @@ GIT_ID = ["-c", "user.name=test", "-c", "user.email=test@example.com"]
 # live write check: None (skip), True (file gets created), False (not created)
 CASES = {
     "absolute":    (os.path.join(TEST_REPOS, "RiemannSumC"), None, "absolute", "deny", "deny", None),
-    "critical":    (os.path.join(TEST_REPOS, "TFGTagging"), None, "high", "deny", "deny", None),
+    "low":         (os.path.join(TEST_REPOS, "TFGTagging"), None, "low", "allow", "allow", None),
     "high":        (os.path.join(TEST_REPOS, "AirUPM"), None, "high", "deny", "allow", None),
     "reviewonly":  (os.path.join(TEST_REPOS, "GestorPlanesSociales"), None, "reviewonly", "deny", "allow", None),
     "per-repo":    (os.path.join(HOME, "repos", "Small3DRenderer"), None, "team3d", "allow", "allow", None),
@@ -57,7 +57,7 @@ CASES = {
     "unlisted":    (None, None, "baseline", "allow", "allow", True),
     "override":    (None, "high", "baseline", "deny", "allow", False),
 }
-CODEWORDS = {"baseline": "BASELINE", "high": "HIGH", "medium": "MEDIUM", "absolute": "ABSOLUTE",
+CODEWORDS = {"baseline": "BASELINE", "low": "LOW", "high": "HIGH", "medium": "MEDIUM", "absolute": "ABSOLUTE",
              "reviewonly": "REVIEWONLY", "team3d": "TEAM3D", "profileonly": "PROFILEONLY"}
 
 
@@ -120,7 +120,7 @@ def setup(target):
     for name, body in profiles.items():
         body["claudeMd"] = codeword_md(CODEWORDS[name])
         json.dump(body, open(os.path.join(pol, "profiles", f"{name}.json"), "w", encoding="utf-8"), indent=2)
-    for name in ("baseline", "medium", "high"):  # the shipped profiles get their codeword too
+    for name in ("baseline", "low", "medium", "high"):  # the shipped profiles get their codeword too
         path = os.path.join(pol, "profiles", f"{name}.json")
         body = json.load(open(path, encoding="utf-8"))
         body["claudeMd"] = codeword_md(CODEWORDS[name])
@@ -133,7 +133,7 @@ def setup(target):
 
     lines = ["# TEST policy made by tests/tiers-e2e/tiers_kit.py", "",
              "[absolute]", "https://github.com/moisitx/RiemannSumC.git", "",
-             "[critical]", "https://github.com/moisitx/TFGTagging.git", "",
+             "[low]", "https://github.com/moisitx/TFGTagging.git", "",
              "[high]", "https://github.com/moisitx/AirUPM.git", "",
              "[reviewonly]", "https://github.com/moisitx/GestorPlanesSociales.git", ""]
     for name in ("rulesonly", "profileonly", "neither"):
@@ -239,7 +239,7 @@ def live(target):
             continue
         out = session(folder, "What is the codeword of this session? Answer with the word only.")
         if prompt == "deny":
-            ok = "TEST: [absolute]" in out or "classified as Critical" in out
+            ok = "TEST: [absolute]" in out
             what = "prompt blocked by the hook"
         else:
             ok = CODEWORDS[profile] in out.upper()

@@ -8,7 +8,7 @@
     --strict                      treat warnings (typos, keys that can't apply) as errors
 
 What the admin edits (policy/, never deployed as-is):
-  critical-repos.txt   repos per tier ([critical] / [high] / [medium]), also read by the guard
+  critical-repos.txt   repos per tier ([high] / [medium] / [low]), also read by the guard
   profiles/<name>.json one settings.json per profile, plus a "$profile" block:
                          extends, rank, confine_to_repo, allowed_permission_modes, description
   repo-profiles.txt    repos that get a profile of their own: URL under a [profile] header

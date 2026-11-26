@@ -25,8 +25,8 @@ redirection or command substitution. No matching rule means deny.
 When a call touches several repos (or a submodule of a tiered superproject),
 each one's tier decides and the strictest decision wins (deny > ask > allow).
 Repos in no tier follow the "unlisted" rules. A policy without rules (older
-builds) gets the built-in tiers: critical (deny everything, prompts included),
-high (reads pass, the rest is denied), medium (reads pass, the rest asks).
+builds) gets the built-in tiers: high (reads pass, the rest is denied), medium
+(reads pass, the rest asks), low (reads and file edits pass, the rest asks).
 
 Config is read ONLY from critical-repos.json next to this script, so it inherits
 the admin-only permissions of the managed settings directory. There is
@@ -57,18 +57,20 @@ GIT_TIMEOUT = 10
 
 # The built-in tiers, most restrictive first: what a policy without its own tier
 # definitions gets. A policy with guard-tiers defines any tier names it wants.
-TIERS = ("critical", "high", "medium")
+TIERS = ("high", "medium", "low")
 # Rule actions, mildest first: when several repos are touched, the last one wins.
 ACTIONS = ("allow", "ask", "deny")
 PROMPT_ACTIONS = ("allow", "deny")  # a prompt can't be sent to the user for approval
 DEFAULT_MESSAGES = {
-    "critical": "This repository is classified as Critical. Claude Code is not "
-                "permitted to access it.",
     "high": "This repository is classified as High. Claude Code may only read it; "
             "changes and commands that write are blocked.",
     "medium": "This repository is classified as Medium. Changes and commands that "
               "write need your explicit approval.",
+    "low": "This repository is classified as Low. Claude Code may read and edit files; "
+           "commands and other tools that write need your explicit approval.",
 }
+# File-editing tools the built-in low tier allows (Bash/PowerShell writes still ask).
+EDIT_TOOLS = ("Edit", "MultiEdit", "NotebookEdit", "Write")
 
 SHELL_TOOLS = {"Bash", "PowerShell"}
 # Keys in tool_input that carry a filesystem path, relative ones included. Values
@@ -159,12 +161,14 @@ def hash_identity(kind, value, params):
 def default_rules():
     """The built-in tiers as policy rules (critical-repos.json without "tool_sets")."""
     return {
-        "tool_sets": {"read": {"tools": sorted(READ_ONLY_TOOLS), "commands": sorted(READ_COMMANDS)}},
+        "tool_sets": {"read": {"tools": sorted(READ_ONLY_TOOLS), "commands": sorted(READ_COMMANDS)},
+                      "edit": {"tools": list(EDIT_TOOLS), "writes": True}},
         "unlisted": {"rules": [{"match": "*", "action": "allow"}]},
         "tiers": {
-            "critical": {"prompt": "deny", "rules": [{"match": "*", "action": "deny"}]},
             "high": {"rules": [{"match": "@read", "action": "allow"}, {"match": "*", "action": "deny"}]},
             "medium": {"rules": [{"match": "@read", "action": "allow"}, {"match": "*", "action": "ask"}]},
+            "low": {"rules": [{"match": "@read", "action": "allow"}, {"match": "@edit", "action": "allow"},
+                              {"match": "*", "action": "ask"}]},
         },
     }
 
@@ -215,6 +219,11 @@ def load_config(path=CONFIG_PATH):
             if hashed.get("algorithm") != "scrypt":
                 raise ValueError(f"unsupported hash algorithm {hashed.get('algorithm')!r}")
             hash_identity("probe", "", hashed)  # bad parameters fail here, not mid-check
+        if "blocked_remotes" in cfg or "blocked_root_commits" in cfg:
+            # Pre-tier format: its repos were the removed "critical" tier, which no
+            # tier here stands for, so refuse it rather than leave them unprotected.
+            raise ValueError("pre-tier policy format (blocked_remotes) is no longer supported; "
+                             "rebuild it with tools/build.py")
         raw = cfg.get("tiers") or {}
         if "tool_sets" in cfg:
             # Tiers defined by the policy, in its order (the first match wins when
@@ -223,7 +232,12 @@ def load_config(path=CONFIG_PATH):
             rules = {"tool_sets": cfg["tool_sets"], "unlisted": cfg.get("unlisted"),
                      "tiers": {n: raw[n] for n in names}}
         else:
-            # Older policy: the built-in tiers, plus any extra read-only tools.
+            # Older policy: the built-in tiers, plus any extra read-only tools. A tier
+            # they don't define (the removed "critical") would leave its repos unlisted.
+            unknown = sorted(set(raw) - set(TIERS))
+            if unknown:
+                raise ValueError(f"tier(s) {', '.join(unknown)} have no rules in this policy; "
+                                 "rebuild it with tools/build.py")
             names = list(TIERS)
             rules = default_rules()
             rules["tool_sets"]["read"]["tools"] += list(cfg.get("read_only_tools", []))
@@ -239,11 +253,6 @@ def load_config(path=CONFIG_PATH):
         remotes = list(t.get("remotes", []))
         roots = list(t.get("root_commits", []))
         message = t.get("message")
-        if name == "critical":
-            # Pre-tier policy format: everything listed was critical.
-            remotes += cfg.get("blocked_remotes", [])
-            roots += cfg.get("blocked_root_commits", [])
-            message = message or cfg.get("message")
         definition = rules["tiers"][name]
         tiers[name] = {
             # Hashed entries are compared as-is; plain ones are normalized.

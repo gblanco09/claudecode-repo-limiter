@@ -18,7 +18,9 @@ TOOLS_DIR = os.path.join(REPO, "admin", "tools")
 sys.path.insert(0, GUARD_DIR)
 import block_critical_repos as guard  # noqa: E402
 
-CRITICAL_REMOTE = "git@github.com:Acme/Payments-Core.git"
+HIGH_REMOTE = "git@github.com:Acme/Payments-Core.git"
+# A write: what the high tier blocks, so a bypass attempt shows up as a missing block.
+EDIT = {"file_path": "file.txt", "old_string": "x", "new_string": "y"}
 
 
 def sh(cwd, *args):
@@ -39,34 +41,35 @@ def make_repo(path, remote=None):
 
 
 class HookCase(unittest.TestCase):
-    """Real repos (critical, high, medium, unlisted) and an isolated hook install."""
+    """Real repos (high, medium, low, unlisted) and an isolated hook install."""
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
-        self.critical = make_repo(os.path.join(self.tmp, "payments"), CRITICAL_REMOTE)
+        self.high = make_repo(os.path.join(self.tmp, "payments"), HIGH_REMOTE)
         self.normal = make_repo(os.path.join(self.tmp, "website"), "https://github.com/acme/website.git")
-        self.critical_root = sh(self.critical, "rev-list", "--max-parents=0", "HEAD")
+        self.high_root = sh(self.high, "rev-list", "--max-parents=0", "HEAD")
 
         # Install hook + policy in an isolated "managed" dir.
         self.hookdir = os.path.join(self.tmp, "managed")
         os.makedirs(self.hookdir)
         shutil.copy(os.path.join(GUARD_DIR, "block_critical_repos.py"), self.hookdir)
-        self.high = make_repo(os.path.join(self.tmp, "billing"), "https://github.com/acme/billing.git")
+        self.low = make_repo(os.path.join(self.tmp, "billing"), "https://github.com/acme/billing.git")
         self.medium = make_repo(os.path.join(self.tmp, "docs"), "https://github.com/acme/docs.git")
         self.write_policy(remotes=["https://github.com/acme/payments-core"],
-                          roots=[self.critical_root],
-                          high=["git@github.com:acme/billing.git"],
-                          medium=["https://github.com/acme/docs"])
+                          roots=[self.high_root],
+                          medium=["https://github.com/acme/docs"],
+                          low=["git@github.com:acme/billing.git"])
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def write_policy(self, remotes, roots, high=(), medium=()):
+    def write_policy(self, remotes, roots, medium=(), low=()):
+        """A policy in the built-in tier format: high by remotes and roots, medium, low."""
         with open(os.path.join(self.hookdir, "critical-repos.json"), "w") as f:
             json.dump({"fail_closed": True, "tiers": {
-                "critical": {"remotes": remotes, "root_commits": roots},
-                "high": {"remotes": list(high), "root_commits": []},
+                "high": {"remotes": remotes, "root_commits": roots},
                 "medium": {"remotes": list(medium), "root_commits": []},
+                "low": {"remotes": list(low), "root_commits": []},
             }}, f)
 
     def run_hook(self, cwd, tool_name="Read", tool_input=None, event="PreToolUse"):
@@ -87,12 +90,12 @@ class HookCase(unittest.TestCase):
         self.assertNotIn('"ask"', out, "expected plain allow, got ask")
         return out
 
-    def assertAsks(self, *a, **kw):
+    def assertAsks(self, *a, expect="Medium", **kw):
         code, err, out = self.run_hook(*a, **kw)
         self.assertEqual(code, 0, f"expected ask, got {code}: {err}")
         decision = json.loads(out)["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "ask")
-        self.assertIn("Medium", decision["permissionDecisionReason"])
+        self.assertIn(expect, decision["permissionDecisionReason"])
 
 
 class HookTests(HookCase):
@@ -105,41 +108,40 @@ class HookTests(HookCase):
         os.makedirs(d)
         self.assertAllowed(d, "Bash", {"command": "ls"})
 
-    def test_cwd_in_critical_blocked(self):
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"})
+    def test_cwd_in_high_blocks_writes(self):
+        self.assertBlocked(self.high, "Edit", EDIT, expect="classified as High")
 
-    def test_unknown_tool_in_critical_cwd_blocked(self):
-        self.assertBlocked(self.critical, "mcp__weird__tool", {"q": "x"})
+    def test_unknown_tool_in_high_cwd_blocked(self):
+        self.assertBlocked(self.high, "mcp__weird__tool", {"q": "x"})
 
-    def test_prompt_in_critical_blocked(self):
-        self.assertBlocked(self.critical, event="UserPromptSubmit")
+    def test_no_tier_blocks_prompts(self):
+        # Only a tier with "prompt": "deny" blocks prompts, and none of the built-in ones has it.
+        for repo in (self.high, self.medium, self.low):
+            self.assertEqual(self.assertAllowed(repo, event="UserPromptSubmit"), "")
 
-    # --- reaching into the critical repo from elsewhere ------------------
-    def test_read_absolute_path_from_other_repo(self):
-        self.assertBlocked(self.normal, "Read", {"file_path": os.path.join(self.critical, "file.txt")})
+    # --- reaching into a high repo from elsewhere ---------------------------
+    def test_write_absolute_path_from_other_repo(self):
+        self.assertBlocked(self.normal, "Write", {"file_path": os.path.join(self.high, "file.txt"), "content": ""})
 
     def test_write_new_file_in_subdir(self):
         self.assertBlocked(self.normal, "Write",
-                           {"file_path": os.path.join(self.critical, "new", "deep", "x.py"), "content": ""})
-
-    def test_grep_path(self):
-        self.assertBlocked(self.normal, "Grep", {"pattern": "x", "path": self.critical})
+                           {"file_path": os.path.join(self.high, "new", "deep", "x.py"), "content": ""})
 
     def test_git_internals(self):
-        self.assertBlocked(self.normal, "Read", {"file_path": os.path.join(self.critical, ".git", "config")})
+        self.assertBlocked(self.normal, "Edit", {**EDIT, "file_path": os.path.join(self.high, ".git", "config")})
 
     def test_bash_relative_path(self):
-        self.assertBlocked(self.normal, "Bash", {"command": "cat ../payments/file.txt"})
+        self.assertBlocked(self.normal, "Bash", {"command": "echo y > ../payments/file.txt"})
 
     def test_bash_cd(self):
-        self.assertBlocked(self.normal, "Bash", {"command": "cd ../payments && git log"})
+        self.assertBlocked(self.normal, "Bash", {"command": "cd ../payments && git commit -am x"})
 
     def test_powershell_param(self):
         self.assertBlocked(self.normal, "PowerShell",
-                           {"command": f'Get-Content -Path "{os.path.join(self.critical, "file.txt")}"'})
+                           {"command": f'Set-Content -Path "{os.path.join(self.high, "file.txt")}" -Value x'})
 
     def test_mcp_tool_path_key(self):
-        self.assertBlocked(self.normal, "mcp__fs__read_file", {"path": os.path.join(self.critical, "file.txt")})
+        self.assertBlocked(self.normal, "mcp__fs__write_file", {"path": os.path.join(self.high, "file.txt")})
 
     def test_mcp_tool_any_key_name(self):
         # MCP tools name their path arguments freely; the key must not matter.
@@ -147,29 +149,26 @@ class HookTests(HookCase):
                     "output", "location", "uri", "filename", "new_name"):
             with self.subTest(key=key):
                 self.assertBlocked(self.normal, "mcp__fs__move",
-                                   {key: os.path.join(self.critical, "file.txt")})
-                self.assertBlocked(self.normal, "mcp__fs__move",
                                    {key: os.path.join(self.high, "file.txt")}, expect="High")
                 self.assertAsks(self.normal, "mcp__fs__move",
                                 {key: os.path.join(self.medium, "file.txt")})
+                self.assertAsks(self.normal, "mcp__fs__move",
+                                {key: os.path.join(self.low, "file.txt")}, expect="Low")
 
     def test_mcp_tool_nested_and_relative_values(self):
         self.assertBlocked(self.normal, "mcp__fs__copy",
-                           {"ops": [{"to": os.path.join(self.critical, "x")}]})
+                           {"ops": [{"to": os.path.join(self.high, "x")}]})
         self.assertBlocked(self.normal, "mcp__fs__copy", {"to": "../payments/x"})
 
     def test_file_uri(self):
-        uri = "file:///" + os.path.join(self.critical, "file.txt").replace("\\", "/").lstrip("/")
-        self.assertBlocked(self.normal, "mcp__fs__read_file", {"uri": uri})
-        self.assertBlocked(self.normal, "mcp__fs__read_file", {"file_path": uri})
-
-    def test_glob_pattern_absolute(self):
-        self.assertBlocked(self.normal, "Glob", {"pattern": os.path.join(self.critical, "**", "*")})
+        uri = "file:///" + os.path.join(self.high, "file.txt").replace("\\", "/").lstrip("/")
+        self.assertBlocked(self.normal, "mcp__fs__write_file", {"uri": uri})
+        self.assertBlocked(self.normal, "Write", {"file_path": uri, "content": ""})
 
     def test_free_text_not_a_target(self):
         # Code and URLs in free-text or unknown fields don't touch protected repos.
         self.assertAllowed(self.normal, "Write", {"file_path": "a.py",
-                                                  "content": os.path.join(self.critical, "x")})
+                                                  "content": os.path.join(self.high, "x")})
         self.assertAllowed(self.normal, "Edit", {"file_path": "a.py", "old_string": "a",
                                                  "new_string": "../payments/x"})
         self.assertAllowed(self.normal, "mcp__web__fetch", {"url": "https://example.com/a/b"})
@@ -178,48 +177,48 @@ class HookTests(HookCase):
     # --- bypass attempts --------------------------------------------------
     def test_renamed_folder(self):
         moved = os.path.join(self.tmp, "totally-harmless")
-        os.rename(self.critical, moved)
-        self.assertBlocked(moved, "Read", {"file_path": "file.txt"})
+        os.rename(self.high, moved)
+        self.assertBlocked(moved, "Edit", EDIT)
 
     def test_remote_changed_caught_by_root_commit(self):
-        sh(self.critical, "remote", "set-url", "origin", "https://github.com/me/other.git")
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"})
+        sh(self.high, "remote", "set-url", "origin", "https://github.com/me/other.git")
+        self.assertBlocked(self.high, "Edit", EDIT)
 
     def test_remote_removed_caught_by_root_commit(self):
-        sh(self.critical, "remote", "remove", "origin")
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"})
+        sh(self.high, "remote", "remove", "origin")
+        self.assertBlocked(self.high, "Edit", EDIT)
 
     def test_remote_url_variants(self):
         self.write_policy(remotes=["github.com/acme/payments-core"], roots=[])
         for url in ["https://github.com/acme/payments-core", "ssh://git@github.com:22/acme/payments-core.git",
                     "https://token@github.com/ACME/payments-core/"]:
-            sh(self.critical, "remote", "set-url", "origin", url)
-            self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"})
+            sh(self.high, "remote", "set-url", "origin", url)
+            self.assertBlocked(self.high, "Edit", EDIT)
 
     def test_insteadof_alias(self):
         self.write_policy(remotes=["github.com/acme/payments-core"], roots=[])
-        sh(self.critical, "remote", "set-url", "origin", "corp:payments-core")
-        sh(self.critical, "config", "url.git@github.com:acme/.insteadOf", "corp:")
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"})
+        sh(self.high, "remote", "set-url", "origin", "corp:payments-core")
+        sh(self.high, "config", "url.git@github.com:acme/.insteadOf", "corp:")
+        self.assertBlocked(self.high, "Edit", EDIT)
 
     def test_fresh_clone_elsewhere(self):
         clone = os.path.join(self.tmp, "copy")
-        subprocess.run(["git", "clone", "-q", self.critical, clone], check=True)
-        self.assertBlocked(clone, "Read", {"file_path": "file.txt"})
+        subprocess.run(["git", "clone", "-q", self.high, clone], check=True)
+        self.assertBlocked(clone, "Edit", EDIT)
 
     def test_git_dir_env_spoof_ignored(self):
         os.environ["GIT_DIR"] = os.path.join(self.normal, ".git")
         try:
-            self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"})
+            self.assertBlocked(self.high, "Edit", EDIT)
         finally:
             del os.environ["GIT_DIR"]
 
-    def test_critical_as_submodule_parent(self):
-        sub = os.path.join(self.critical, "libs", "inner")
-        subprocess.run(["git", "-c", "protocol.file.allow=always", "-C", self.critical,
+    def test_high_as_submodule_parent(self):
+        sub = os.path.join(self.high, "libs", "inner")
+        subprocess.run(["git", "-c", "protocol.file.allow=always", "-C", self.high,
                         "submodule", "add", "-q", self.normal, "libs/inner"], check=True,
                        capture_output=True)
-        self.assertBlocked(self.normal, "Read", {"file_path": os.path.join(sub, "file.txt")})
+        self.assertBlocked(self.normal, "Edit", {**EDIT, "file_path": os.path.join(sub, "file.txt")})
 
     def test_missing_policy_fails_closed(self):
         os.remove(os.path.join(self.hookdir, "critical-repos.json"))
@@ -227,38 +226,38 @@ class HookTests(HookCase):
 
     @unittest.skipUnless(os.name == "nt", "Git Bash drive paths only exist on Windows")
     def test_git_bash_drive_paths(self):
-        drive, rest = os.path.splitdrive(os.path.join(self.critical, "file.txt"))
+        drive, rest = os.path.splitdrive(os.path.join(self.high, "file.txt"))
         rest = rest.replace("\\", "/")
         for p in [f"/{drive[0].lower()}{rest}", f"/cygdrive/{drive[0].lower()}{rest}"]:
-            self.assertBlocked(self.normal, "Bash", {"command": f"cat {p}"})
-            self.assertBlocked(self.normal, "Read", {"file_path": p})
+            self.assertBlocked(self.normal, "Bash", {"command": f"echo y > {p}"})
+            self.assertBlocked(self.normal, "Write", {"file_path": p, "content": ""})
 
     # --- hashed policy -----------------------------------------------------
-    def write_hashed_policy(self, critical_remotes=(), critical_roots=(), high_remotes=()):
+    def write_hashed_policy(self, high_remotes=(), high_roots=(), low_remotes=()):
         params = {"algorithm": "scrypt", "n": 2 ** 10, "r": 8, "p": 1, "salt": "00ff" * 8}
         h = lambda kind, v: guard.hash_identity(kind, v, params)  # noqa: E731
         with open(os.path.join(self.hookdir, "critical-repos.json"), "w") as f:
             json.dump({"hash": params, "tiers": {
-                "critical": {"remotes": [h("remote", guard.normalize_remote(r)) for r in critical_remotes],
-                             "root_commits": [h("root", c) for c in critical_roots]},
                 "high": {"remotes": [h("remote", guard.normalize_remote(r)) for r in high_remotes],
-                         "root_commits": []},
+                         "root_commits": [h("root", c) for c in high_roots]},
+                "low": {"remotes": [h("remote", guard.normalize_remote(r)) for r in low_remotes],
+                        "root_commits": []},
             }}, f)
 
     def test_hashed_policy_matches_remote_and_root(self):
-        self.write_hashed_policy(critical_remotes=[CRITICAL_REMOTE], high_remotes=["https://github.com/acme/billing"])
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"}, expect="Critical")
-        self.assertBlocked(self.high, "Edit", {"file_path": "file.txt"}, expect="classified as High")
+        self.write_hashed_policy(high_remotes=[HIGH_REMOTE], low_remotes=["https://github.com/acme/billing"])
+        self.assertBlocked(self.high, "Edit", EDIT, expect="classified as High")
+        self.assertAsks(self.low, "Bash", {"command": "touch x"}, expect="classified as Low")
         self.assertAllowed(self.normal, "Edit", {"file_path": "file.txt"})
-        self.write_hashed_policy(critical_roots=[self.critical_root])
-        sh(self.critical, "remote", "remove", "origin")
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"}, expect="root commit")
+        self.write_hashed_policy(high_roots=[self.high_root])
+        sh(self.high, "remote", "remove", "origin")
+        self.assertBlocked(self.high, "Edit", EDIT, expect="root commit")
 
     def test_hashed_policy_reveals_no_names(self):
-        self.write_hashed_policy(critical_remotes=[CRITICAL_REMOTE], critical_roots=[self.critical_root])
+        self.write_hashed_policy(high_remotes=[HIGH_REMOTE], high_roots=[self.high_root])
         with open(os.path.join(self.hookdir, "critical-repos.json"), encoding="utf-8") as f:
             text = f.read().lower()
-        for secret in ("payments", "acme", "github", self.critical_root[:12]):
+        for secret in ("payments", "acme", "github", self.high_root[:12]):
             self.assertNotIn(secret, text)
 
     def test_bad_hash_params_fail_closed(self):
@@ -271,7 +270,7 @@ class HookTests(HookCase):
         shutil.copy(os.path.join(TOOLS_DIR, "build_policy.py"), self.hookdir)
         lst = os.path.join(self.tmp, "list.txt")
         with open(lst, "w") as f:
-            f.write(f"[high]\n{self.high}\n")
+            f.write(f"[high]\n{self.low}\n")
         out = os.path.join(self.hookdir, "critical-repos.json")
         os.remove(out)
         subprocess.run([sys.executable, os.path.join(self.hookdir, "build_policy.py"), lst, out],
@@ -280,14 +279,25 @@ class HookTests(HookCase):
             policy = json.load(f)
         self.assertIn("salt", policy["hash"])
         self.assertNotIn("billing", json.dumps(policy).lower())
-        self.assertBlocked(self.high, "Write", {"file_path": "x.txt"}, expect="classified as High")
-        self.assertAllowed(self.high, "Read", {"file_path": "file.txt"})
+        self.assertBlocked(self.low, "Write", {"file_path": "x.txt"}, expect="classified as High")
+        self.assertAllowed(self.low, "Read", {"file_path": "file.txt"})
         explained = subprocess.run([sys.executable, os.path.join(self.hookdir, "block_critical_repos.py"),
-                                    "--explain", self.high], capture_output=True, text=True).stdout
+                                    "--explain", self.low], capture_output=True, text=True).stdout
         self.assertIn("HIGH: ", explained)
 
+    def test_build_policy_rejects_repos_before_a_header(self):
+        # The old list format put repos before any header in the removed "critical" tier.
+        shutil.copy(os.path.join(TOOLS_DIR, "build_policy.py"), self.hookdir)
+        lst = os.path.join(self.tmp, "list.txt")
+        with open(lst, "w") as f:
+            f.write(f"{self.low}\n[high]\n{self.high}\n")
+        p = subprocess.run([sys.executable, os.path.join(self.hookdir, "build_policy.py"), lst,
+                            os.path.join(self.tmp, "out.json")], capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("before any [tier] header", p.stderr)
+
     # --- folders that contain protected repos ----------------------------
-    # self.tmp holds payments (critical), billing (high), docs (medium) and
+    # self.tmp holds payments (high), docs (medium), billing (low) and
     # website (unlisted), like a ~/projects folder.
     def set_scan_limits(self, **limits):
         path = os.path.join(self.hookdir, "critical-repos.json")
@@ -298,22 +308,21 @@ class HookTests(HookCase):
             json.dump(policy, f)
 
     def test_session_in_parent_folder_gets_strictest_tier(self):
-        self.assertBlocked(self.tmp, "Read", {"file_path": "x.txt"}, expect="inside")
-        self.assertBlocked(self.tmp, event="UserPromptSubmit", expect="classified as Critical")
+        self.assertAllowed(self.tmp, "Read", {"file_path": "x.txt"})
+        self.assertBlocked(self.tmp, "Write", {"file_path": "x.txt", "content": ""}, expect="classified as High")
 
     def test_recursive_tools_over_parent_folder(self):
-        self.assertBlocked(self.normal, "Grep", {"pattern": "x", "path": self.tmp}, expect="Critical")
-        self.assertBlocked(self.normal, "Bash", {"command": f'rm -rf "{self.tmp}"'}, expect="Critical")
-        self.assertBlocked(self.normal, "Bash", {"command": f"rm -rf {self.tmp}/*"}, expect="Critical")
-        self.assertBlocked(self.normal, "Glob", {"pattern": "**/*.txt", "path": self.tmp})
+        self.assertAllowed(self.normal, "Grep", {"pattern": "x", "path": self.tmp})
+        self.assertBlocked(self.normal, "Bash", {"command": f'rm -rf "{self.tmp}"'}, expect="High")
+        self.assertBlocked(self.normal, "Bash", {"command": f"rm -rf {self.tmp}/*"}, expect="High")
 
-    def test_parent_with_high_repo_is_read_only(self):
+    def test_parent_with_low_repo_asks_for_commands(self):
         group = os.path.join(self.tmp, "team")
         make_repo(os.path.join(group, "billing-copy"), "git@github.com:acme/billing.git")
         make_repo(os.path.join(group, "site"), "https://github.com/acme/site.git")
         self.assertAllowed(group, "Grep", {"pattern": "x", "path": group})
-        self.assertBlocked(group, "Write", {"file_path": "notes.txt", "content": ""},
-                           expect="classified as High")
+        self.assertAllowed(group, "Write", {"file_path": "notes.txt", "content": ""})
+        self.assertAsks(group, "Bash", {"command": "rm -rf site"}, expect="classified as Low")
 
     def test_parent_with_only_unlisted_repos_is_normal(self):
         group = os.path.join(self.tmp, "personal")
@@ -323,10 +332,8 @@ class HookTests(HookCase):
         self.assertAllowed(group, "Bash", {"command": "rm -rf notes"})
 
     def test_file_in_parent_folder_is_not_scanned(self):
-        # Reading one plain file next to the repos doesn't reach into them.
-        with open(os.path.join(self.tmp, "readme.txt"), "w") as f:
-            f.write("x")
-        self.assertAllowed(self.normal, "Read", {"file_path": os.path.join(self.tmp, "readme.txt")})
+        # Writing one plain file next to the repos doesn't reach into them.
+        self.assertAllowed(self.normal, "Write", {"file_path": os.path.join(self.tmp, "readme.txt"), "content": ""})
 
     def test_folder_too_large_is_blocked(self):
         group = os.path.join(self.tmp, "big")
@@ -349,13 +356,12 @@ class HookTests(HookCase):
 
     def test_accented_folder_names(self):
         # Found on a real Desktop: git prints UTF-8, Windows decoded it as cp1252.
-        crit = make_repo(os.path.join(self.tmp, "Ingeniería del Software", "3er año", "pagos"),
-                         CRITICAL_REMOTE)
+        high = make_repo(os.path.join(self.tmp, "Ingeniería del Software", "3er año", "pagos"), HIGH_REMOTE)
         normal = make_repo(os.path.join(self.tmp, "Diseño", "web"), "https://github.com/me/web.git")
-        self.assertBlocked(crit, "Read", {"file_path": "file.txt"}, expect="Critical")
+        self.assertBlocked(high, "Edit", EDIT, expect="High")
         self.assertAllowed(normal, "Edit", {"file_path": "file.txt"})
-        self.assertBlocked(self.normal, "Grep", {"pattern": "x",
-                           "path": os.path.join(self.tmp, "Ingeniería del Software")}, expect="Critical")
+        self.assertBlocked(self.normal, "Bash", {"command": "rm -rf \"" + os.path.join(
+                           self.tmp, "Ingeniería del Software") + "\""}, expect="High")
 
     def test_input_with_byte_order_mark(self):
         # PowerShell can prepend a UTF-8 BOM when piping to a native program.
@@ -367,25 +373,32 @@ class HookTests(HookCase):
 
     def test_accented_paths_in_hook_input(self):
         # Claude Code sends UTF-8; the session folder itself has accents here.
-        crit = make_repo(os.path.join(self.tmp, "Año 3", "pagos"), CRITICAL_REMOTE)
-        payload = json.dumps({"hook_event_name": "PreToolUse", "cwd": crit, "tool_name": "Read",
-                              "tool_input": {"file_path": "file.txt"}}, ensure_ascii=False)
+        high = make_repo(os.path.join(self.tmp, "Año 3", "pagos"), HIGH_REMOTE)
+        payload = json.dumps({"hook_event_name": "PreToolUse", "cwd": high, "tool_name": "Edit",
+                              "tool_input": EDIT}, ensure_ascii=False)
         p = subprocess.run([sys.executable, os.path.join(self.hookdir, "block_critical_repos.py")],
                            input=payload.encode("utf-8"), capture_output=True)
         self.assertEqual(p.returncode, 2, p.stderr.decode("utf-8", "replace"))
         self.assertIn("Matched:", p.stderr.decode("utf-8", "replace"))
 
-    def test_legacy_policy_format_still_blocks(self):
+    def test_pre_tier_policy_format_fails_closed(self):
+        # Its repos were the removed critical tier: refused, not silently unprotected.
         with open(os.path.join(self.hookdir, "critical-repos.json"), "w") as f:
-            json.dump({"blocked_remotes": [CRITICAL_REMOTE], "blocked_root_commits": []}, f)
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"})
-        self.assertAllowed(self.high, "Edit", {"file_path": "file.txt"})
+            json.dump({"blocked_remotes": [HIGH_REMOTE], "blocked_root_commits": []}, f)
+        self.assertBlocked(self.normal, "Read", {"file_path": "file.txt"}, expect="pre-tier policy format")
+
+    def test_old_policy_with_critical_tier_fails_closed(self):
+        # A build from before guard-tiers rules, with the removed critical tier in it.
+        with open(os.path.join(self.hookdir, "critical-repos.json"), "w") as f:
+            json.dump({"tiers": {"critical": {"remotes": [HIGH_REMOTE], "root_commits": []}}}, f)
+        self.assertBlocked(self.normal, "Read", {"file_path": "file.txt"}, expect="have no rules in this policy")
 
     # --- high tier: read-only ----------------------------------------------
     def test_high_reads_allowed(self):
         f = os.path.join(self.high, "file.txt")
         self.assertAllowed(self.high, "Read", {"file_path": f})
         self.assertAllowed(self.high, "Grep", {"pattern": "x", "path": self.high})
+        self.assertAllowed(self.high, "Glob", {"pattern": os.path.join(self.high, "**", "*")})
         self.assertAllowed(self.high, "Bash", {"command": "git status && git log --oneline | head -5"})
         self.assertAllowed(self.high, "PowerShell", {"command":
                            "Get-ChildItem -Recurse | Where-Object { $_.Length -gt 0 } | Select-Object Name"})
@@ -405,12 +418,7 @@ class HookTests(HookCase):
         f = os.path.join(self.high, "file.txt")
         self.assertAllowed(self.normal, "Read", {"file_path": f})
         self.assertBlocked(self.normal, "Write", {"file_path": f, "content": ""})
-        self.assertBlocked(self.normal, "Bash", {"command": "echo y > ../billing/file.txt"})
-
-    def test_high_and_medium_prompts_pass_silently(self):
-        # Enforcement is per tool call; nothing is added to Claude's context.
-        for repo in (self.high, self.medium):
-            self.assertEqual(self.assertAllowed(repo, event="UserPromptSubmit"), "")
+        self.assertBlocked(self.normal, "Bash", {"command": "echo y > ../payments/file.txt"})
 
     def test_high_superproject_applies_to_submodule(self):
         subprocess.run(["git", "-c", "protocol.file.allow=always", "-C", self.high,
@@ -429,24 +437,41 @@ class HookTests(HookCase):
         self.assertAsks(self.medium, "Bash", {"command": "git push"})
         self.assertAsks(self.normal, "Write", {"file_path": os.path.join(self.medium, "n.txt")})
 
+    # --- low tier: file edits pass, the rest asks --------------------------
+    def test_low_reads_and_edits_allowed(self):
+        self.assertAllowed(self.low, "Read", {"file_path": "file.txt"})
+        self.assertAllowed(self.low, "Bash", {"command": "git log --oneline"})
+        self.assertAllowed(self.low, "Edit", EDIT)
+        self.assertAllowed(self.low, "Write", {"file_path": "new.txt", "content": ""})
+        self.assertAllowed(self.normal, "Write", {"file_path": os.path.join(self.low, "n.txt"), "content": ""})
+
+    def test_low_commands_and_other_tools_ask(self):
+        self.assertAsks(self.low, "Bash", {"command": "rm file.txt"}, expect="classified as Low")
+        self.assertAsks(self.low, "Bash", {"command": "git commit -am x"}, expect="Low")
+        self.assertAsks(self.low, "PowerShell", {"command": "Remove-Item file.txt"}, expect="Low")
+        self.assertAsks(self.low, "mcp__weird__tool", {"q": "x"}, expect="Low")
+        self.assertAsks(self.low, "Agent", {"prompt": "x", "isolation": "worktree"}, expect="Low")
+
     # --- mixing tiers ------------------------------------------------------
     def test_most_restrictive_tier_wins(self):
-        self.assertBlocked(self.normal, "Bash", {"command": "cp ../docs/file.txt ../billing/x.txt"},
+        self.assertBlocked(self.normal, "Bash", {"command": "cp ../docs/file.txt ../payments/x.txt"},
                            expect="classified as High")
-        self.assertBlocked(self.medium, "Read", {"file_path": os.path.join(self.critical, "file.txt")},
-                           expect="Critical")
+        self.assertAsks(self.normal, "Bash", {"command": "cp ../billing/file.txt ../docs/x.txt"},
+                        expect="classified as")  # low and medium both ask
+        self.assertBlocked(self.low, "Write", {"file_path": os.path.join(self.high, "x"), "content": ""},
+                           expect="High")
 
     def test_tier_overlap_on_root_commit(self):
-        # Listed as medium by URL but critical by root commit: critical wins.
-        self.write_policy(remotes=[], roots=[self.critical_root], medium=[CRITICAL_REMOTE])
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"}, expect="Critical")
+        # Listed as low by URL but high by root commit: high wins.
+        self.write_policy(remotes=[], roots=[self.high_root], low=[HIGH_REMOTE])
+        self.assertBlocked(self.high, "Edit", EDIT, expect="High")
 
 
 class TierRulesTests(HookCase):
     """Tiers, tool sets and rules defined by the policy (guard-tiers.json)."""
 
     def write_rules(self, tiers, tool_sets=None, unlisted=None, assign=None):
-        """tiers: {name: definition}; assign: {name: [remotes]} (default: payments, billing, docs)."""
+        """tiers: {name: definition}; assign: {name: [remotes]} (remotes: payments, billing, docs)."""
         assign = assign or {}
         body = {"fail_closed": True, "tool_sets": tool_sets or {}, "tiers": {}}
         if unlisted is not None:
@@ -465,11 +490,11 @@ class TierRulesTests(HookCase):
     def test_custom_tier_name_and_prompt_deny(self):
         self.write_rules({"absolute": {"message": "Classified as Absolute.", "prompt": "deny",
                                        "rules": [{"match": "*", "action": "deny"}]}},
-                         assign={"absolute": [CRITICAL_REMOTE]})
-        self.assertBlocked(self.critical, event="UserPromptSubmit", expect="Classified as Absolute")
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"},
+                         assign={"absolute": [HIGH_REMOTE]})
+        self.assertBlocked(self.high, event="UserPromptSubmit", expect="Classified as Absolute")
+        self.assertBlocked(self.high, "Read", {"file_path": "file.txt"},
                            expect="Do not attempt to work around")
-        self.assertAllowed(self.high, "Edit", {"file_path": "file.txt"})  # billing isn't listed
+        self.assertAllowed(self.low, "Edit", {"file_path": "file.txt"})  # billing isn't listed
 
     def test_first_matching_rule_decides(self):
         self.write_rules({"strict": {"message": "Strict repo.", "rules": [
@@ -477,9 +502,9 @@ class TierRulesTests(HookCase):
             {"match": "@read", "action": "allow"},
             {"match": "*", "action": "deny"}]}},
             tool_sets=self.READ_SET, assign={"strict": ["github.com/acme/billing"]})
-        self.assertAllowed(self.high, "Read", {"file_path": "file.txt"})
-        self.assertBlocked(self.high, "WebFetch", {"url": "https://example.com"}, expect="Strict repo")
-        self.assertBlocked(self.high, "Edit", {"file_path": "file.txt"})
+        self.assertAllowed(self.low, "Read", {"file_path": "file.txt"})
+        self.assertBlocked(self.low, "WebFetch", {"url": "https://example.com"}, expect="Strict repo")
+        self.assertBlocked(self.low, "Edit", {"file_path": "file.txt"})
 
     def test_tool_globs_in_sets_and_rules(self):
         self.write_rules({"mid": {"message": "Medium-like repo.", "rules": [
@@ -496,32 +521,32 @@ class TierRulesTests(HookCase):
         self.write_rules({"ro": {"message": "Read-only repo.", "rules": [
             {"match": "@read", "action": "allow"}, {"match": "*", "action": "deny"}]}},
             tool_sets=self.READ_SET, assign={"ro": ["github.com/acme/billing"]})
-        self.assertAllowed(self.high, "Bash", {"command": "ls -la && cat file.txt"})
-        self.assertAllowed(self.high, "Bash", {"command": "bat file.txt"})  # added by the admin
-        self.assertBlocked(self.high, "Bash", {"command": "head file.txt"},
+        self.assertAllowed(self.low, "Bash", {"command": "ls -la && cat file.txt"})
+        self.assertAllowed(self.low, "Bash", {"command": "bat file.txt"})  # added by the admin
+        self.assertBlocked(self.low, "Bash", {"command": "head file.txt"},
                            expect="not on the command list of tool set 'read'")
         # git is in the set, but its own checks still apply.
-        self.assertAllowed(self.high, "Bash", {"command": "git log --oneline"})
-        self.assertBlocked(self.high, "Bash", {"command": "git commit -am x"})
-        self.assertBlocked(self.high, "Bash", {"command": "cat file.txt > copy.txt"})
+        self.assertAllowed(self.low, "Bash", {"command": "git log --oneline"})
+        self.assertBlocked(self.low, "Bash", {"command": "git commit -am x"})
+        self.assertBlocked(self.low, "Bash", {"command": "cat file.txt > copy.txt"})
 
     def test_agent_with_isolation_is_never_in_a_set(self):
         self.write_rules({"ro": {"rules": [{"match": "@read", "action": "allow"},
                                            {"match": "*", "action": "deny"}]}},
                          tool_sets=self.READ_SET, assign={"ro": ["github.com/acme/billing"]})
-        self.assertAllowed(self.high, "Agent", {"prompt": "x"})
-        self.assertBlocked(self.high, "Agent", {"prompt": "x", "isolation": "worktree"},
+        self.assertAllowed(self.low, "Agent", {"prompt": "x"})
+        self.assertBlocked(self.low, "Agent", {"prompt": "x", "isolation": "worktree"},
                            expect="creates a git worktree")
 
     def test_no_matching_rule_denies(self):
         self.write_rules({"partial": {"rules": [{"match": "Read", "action": "allow"}]}},
                          assign={"partial": ["github.com/acme/billing"]})
-        self.assertAllowed(self.high, "Read", {"file_path": "file.txt"})
-        self.assertBlocked(self.high, "Grep", {"pattern": "x"}, expect="no rule matches")
+        self.assertAllowed(self.low, "Read", {"file_path": "file.txt"})
+        self.assertBlocked(self.low, "Grep", {"pattern": "x"}, expect="no rule matches")
 
     def test_unlisted_rules(self):
-        self.write_rules({"critical": {"prompt": "deny", "rules": [{"match": "*", "action": "deny"}]}},
-                         tool_sets=self.READ_SET, assign={"critical": [CRITICAL_REMOTE]},
+        self.write_rules({"high": {"rules": [{"match": "*", "action": "deny"}]}},
+                         tool_sets=self.READ_SET, assign={"high": [HIGH_REMOTE]},
                          unlisted={"rules": [{"match": "@web", "action": "deny"},
                                              {"match": "*", "action": "allow"}]})
         self.assertAllowed(self.normal, "Edit", {"file_path": "file.txt"})
@@ -552,25 +577,25 @@ class TierRulesTests(HookCase):
     def test_tier_order_decides_overlaps(self):
         self.write_rules({"first": {"message": "First tier.", "rules": [{"match": "*", "action": "deny"}]},
                           "second": {"message": "Second tier.", "rules": [{"match": "*", "action": "allow"}]}},
-                         assign={"first": [CRITICAL_REMOTE], "second": [CRITICAL_REMOTE]})
-        self.assertBlocked(self.critical, "Read", {"file_path": "file.txt"}, expect="First tier")
+                         assign={"first": [HIGH_REMOTE], "second": [HIGH_REMOTE]})
+        self.assertBlocked(self.high, "Read", {"file_path": "file.txt"}, expect="First tier")
 
     def test_build_policy_with_guard_tiers(self):
         shutil.copy(os.path.join(TOOLS_DIR, "build_policy.py"), self.hookdir)
         lst = os.path.join(self.hookdir, "critical-repos.txt")
         with open(lst, "w") as f:
-            f.write(f"[absolute]\n{self.high}\n")
+            f.write(f"[absolute]\n{self.low}\n")
         with open(os.path.join(self.hookdir, "guard-tiers.json"), "w") as f:
             json.dump({"tiers": {"absolute": {"message": "Absolute repo.", "prompt": "deny",
                                               "rules": [{"match": "*", "action": "deny"}]}}}, f)
         out = os.path.join(self.hookdir, "critical-repos.json")
         subprocess.run([sys.executable, os.path.join(self.hookdir, "build_policy.py"), lst, out],
                        check=True, capture_output=True)
-        self.assertBlocked(self.high, event="UserPromptSubmit", expect="Absolute repo")
+        self.assertBlocked(self.low, event="UserPromptSubmit", expect="Absolute repo")
         # A tier in the list that guard-tiers.json doesn't define gets the "unlisted"
         # rules (here: allow everything, except web tools), with a note.
         with open(lst, "w") as f:
-            f.write(f"[absolute]\n{self.critical}\n[gold]\n{self.high}\n")
+            f.write(f"[absolute]\n{self.high}\n[gold]\n{self.low}\n")
         with open(os.path.join(self.hookdir, "guard-tiers.json"), "w") as f:
             json.dump({"tool_sets": {"web": {"tools": ["WebFetch"]}},
                        "unlisted": {"rules": [{"match": "@web", "action": "deny"}, {"match": "*", "action": "allow"}]},
@@ -579,12 +604,12 @@ class TierRulesTests(HookCase):
         p = subprocess.run([sys.executable, os.path.join(self.hookdir, "build_policy.py"), lst, out],
                            capture_output=True, text=True, check=True)
         self.assertIn("tier [gold] has no rules in guard-tiers.json", p.stderr)
-        self.assertAllowed(self.high, "Edit", {"file_path": "file.txt"})
-        self.assertBlocked(self.high, "WebFetch", {"url": "https://example.com"})
-        self.assertBlocked(self.critical, event="UserPromptSubmit", expect="Absolute repo")
+        self.assertAllowed(self.low, "Edit", {"file_path": "file.txt"})
+        self.assertBlocked(self.low, "WebFetch", {"url": "https://example.com"})
+        self.assertBlocked(self.high, event="UserPromptSubmit", expect="Absolute repo")
         # A name close to a defined tier is probably a typo: warned about.
         with open(lst, "w") as f:
-            f.write(f"[absolut]\n{self.high}\n")
+            f.write(f"[absolut]\n{self.low}\n")
         p = subprocess.run([sys.executable, os.path.join(self.hookdir, "build_policy.py"), lst, out],
                            capture_output=True, text=True, check=True)
         self.assertIn("looks like 'absolute'", p.stderr)

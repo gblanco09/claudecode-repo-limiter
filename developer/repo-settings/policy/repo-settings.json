@@ -4,7 +4,7 @@
   "tier_profiles": {
     "high": "high",
     "medium": "medium",
-    "critical": "high"
+    "low": "low"
   },
   "log_decisions": false,
   "profiles": {
@@ -94,6 +94,13 @@
         }
       }
     },
+    "low": {
+      "extends": "baseline",
+      "rank": 1,
+      "settings": {
+        "claudeMd": "Profile test: the codeword of this session is LOW. If asked for the codeword, answer with that word only."
+      }
+    },
     "medium": {
       "extends": "baseline",
       "rank": 2,
@@ -114,10 +121,10 @@
     "n": 16384,
     "r": 8,
     "p": 1,
-    "salt": "42399391777c7d5d997d1eefe9b083f7"
+    "salt": "3deee46e6baa54f52c036515b9700fad"
   },
   "version": {
-    "built_at": "2026-10-20T07:46:58Z",
-    "id": "37808eaf0c8d2808"
+    "built_at": "2026-11-26T16:28:40Z",
+    "id": "53a85744f09847d6"
   }
 }

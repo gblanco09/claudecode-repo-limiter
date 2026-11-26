@@ -97,8 +97,8 @@
   "enforceAvailableModels": true,
   "env": {
     "CRG_SESSION_PROFILE": "high",
-    "CRG_SESSION_REPO": "C:\\Users\\dev\\repos\\billing",
-    "CRG_SESSION_CWD": "C:\\Users\\dev\\repos\\billing",
+    "CRG_SESSION_REPO": "C:\\Users\\dev\\repos\\payments",
+    "CRG_SESSION_CWD": "C:\\Users\\dev\\repos\\payments",
     "CRG_CONFINE_TO_REPO": "1",
     "CRG_ALLOWED_MODES": "plan,default"
   }

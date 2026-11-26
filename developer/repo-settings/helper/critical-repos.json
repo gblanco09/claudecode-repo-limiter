@@ -5,7 +5,7 @@
     "n": 16384,
     "r": 8,
     "p": 1,
-    "salt": "698c5c3c6fda7a2e1fcb02c7839a8552"
+    "salt": "d185e7411ea67663486d4fa484389232"
   },
   "tool_sets": {
     "read": {
@@ -166,6 +166,16 @@
         "get-unique",
         "gu"
       ]
+    },
+    "edit": {
+      "description": "Tools that only edit files (used by the low tier). Shell commands are not in it: a Bash/PowerShell call that writes still asks.",
+      "tools": [
+        "Edit",
+        "MultiEdit",
+        "NotebookEdit",
+        "Write"
+      ],
+      "writes": true
     }
   },
   "unlisted": {
@@ -178,24 +188,6 @@
     ]
   },
   "tiers": {
-    "critical": {
-      "message": "This repository is classified as Critical by Security. Claude Code is not permitted to read, modify or run commands in it. Contact security@acme.example if you need an exception.",
-      "prompt": "deny",
-      "rules": [
-        {
-          "match": "*",
-          "action": "deny"
-        }
-      ],
-      "remotes": [
-        "71663db72bb6fea45033edb93839e37b66e9fe4837c7f59d63a870836146ce98",
-        "3d8740d26056661c0ab6861ad5bec8c881f4512e9f85f43e36c611244e3dd50e"
-      ],
-      "root_commits": [
-        "78544a5119b5f51fd61cfbbbefe2e777308744aa1c8885466f2c0772f2b6d84d",
-        "a814cc1f008ef29b76b3133de514880e8285ade19c5fd266113270796aad50c5"
-      ]
-    },
     "high": {
       "message": "This repository is classified as High. Claude Code may only read it; changes and commands that write are blocked.",
       "prompt": "allow",
@@ -210,10 +202,12 @@
         }
       ],
       "remotes": [
-        "1fc587a8075428492a2d77b90cd746a2a56a9da8640591ea8038499df63cd873"
+        "4774a5e4d6f7a93bbb9b4d5608e30a9c30e103f8634f8e768c0e68dc62af6b52",
+        "879f4d494087705ca762fb09e2a42878dd61485d8f8ac34f360a85b8d064103f"
       ],
       "root_commits": [
-        "405b7f3c9b9e9eb6ab0d124e01f4580eb836520608f44d110fc627e7ad4386e2"
+        "9038dc78ddd821bbd8ef822cbda935aae5ac4fb284bd6860a6cdeed19f0d2f71",
+        "c32922db905b2048ad8ed51b4bbdd629fb58554739ac33e36bce6ee4f6fec798"
       ]
     },
     "medium": {
@@ -230,15 +224,35 @@
         }
       ],
       "remotes": [
-        "a2dd0efea2c2782082b8db597fed9ae2890ba9c7242c7e16f2717ad0f92fdeab"
+        "6b057392a1e25c8764b56e70557bfa81c40e977bd0f8b80c431b761ea013316f"
       ],
       "root_commits": [
-        "0f593381d01fe56c2da76fe79b6a3be3950848cea92a9d7177dbe8bbe0e1a12a"
+        "7d6a808b0d37e117d88b280bdd1f464a132b5964fda01c7e3c4ff952dc8f6fe0"
       ]
+    },
+    "low": {
+      "message": "This repository is classified as Low. Claude Code may read and edit files; shell commands that write and other tools need your explicit approval.",
+      "prompt": "allow",
+      "rules": [
+        {
+          "match": "@read",
+          "action": "allow"
+        },
+        {
+          "match": "@edit",
+          "action": "allow"
+        },
+        {
+          "match": "*",
+          "action": "ask"
+        }
+      ],
+      "remotes": [],
+      "root_commits": []
     }
   },
   "version": {
-    "built_at": "2026-10-20T07:46:58Z",
-    "id": "e56339a88d4241dd"
+    "built_at": "2026-11-26T16:28:40Z",
+    "id": "d17536bf4ec39c62"
   }
 }

@@ -8,7 +8,7 @@ profile it got.
 | Case | Repo | Tier | Hook rules | Profile | Hook on Edit | Prompt | Profile it gets |
 |---|---|---|---|---|---|---|---|
 | absolute | `Desktop\test-repos\RiemannSumC` | `absolute` (new, first) | yes: everything denied | `absolute.json` (rank 999) | deny | deny | absolute |
-| critical | `Desktop\test-repos\TFGTagging` | `critical` | shipped | via `tier_profiles` | deny | deny | high |
+| low | `Desktop\test-repos\TFGTagging` | `low` | shipped | `low.json` | allow | allow | low |
 | high | `Desktop\test-repos\AirUPM` | `high` | shipped | `high.json` | deny | allow | high |
 | reviewonly | `Desktop\test-repos\GestorPlanesSociales` | `reviewonly` (new) | yes: reads only | `reviewonly.json` | deny | allow | reviewonly |
 | per-repo | `~\repos\Small3DRenderer` | none | `unlisted` | `team3d.json` via `repo-profiles.txt` | allow | allow | team3d |

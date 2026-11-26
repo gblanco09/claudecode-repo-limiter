@@ -8,7 +8,7 @@ and applies the {"managedSettings": ...} it prints as the session's ONLY managed
   2. Identify the repo owning that folder (and its superprojects) by normalized remote
      URL or root commit, with the critical-repo-guard's code and hashed policy:
        - a per-repo entry in repo-settings.json -> that entry's profile (always wins)
-       - else its tier in critical-repos.json  -> tier_profiles[tier]
+       - else its tier in critical-repos.json  -> tier_profiles[tier] (default: profiles/<tier>.json)
      default_profile if nothing matches, unknown_profile if the folder can't be determined.
   3. Resolve the profile's "extends" chain, substitute ${CRG_HOME} / ${CRG_PYTHON} / ${CRG_GUARD},
      add the session guard hook and the CRG_SESSION_* env vars, and print it.

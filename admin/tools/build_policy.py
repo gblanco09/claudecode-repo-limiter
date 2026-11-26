@@ -8,7 +8,7 @@ Usage:  python admin/tools/build_policy.py [critical-repos.txt] [critical-repos.
 guard-tiers.json, next to critical-repos.txt, defines the tiers: their names (in
 order: when a repo is listed in two tiers, the first one wins), what each allows
 (prompts, and rules over tools and tool sets) and the tool sets. Without it, the
-guard's built-in tiers are used (critical, high, medium).
+guard's built-in tiers are used (high, medium, low).
 
 critical-repos.txt has one clone URL per line under a [tier] header (blank lines and
 # comments ok). A tier that guard-tiers.json doesn't define gets the "unlisted" rules
@@ -164,16 +164,18 @@ def read_list(src, tier_names=None):
     """
     urls = {t: [] for t in tier_names or ()}
     messages = {}
-    tier = "critical"  # repos before any header: the pre-tier format, all critical
+    tier = None  # no tier until the first [tier] header
     with open(src, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
+            m = re.fullmatch(r"\[(\w+)\]", line)
+            if not m and tier is None:
+                sys.exit(f"{src}:{n}: '{line}' comes before any [tier] header")
             if line.lower().startswith("message:"):
                 messages[tier] = line.split(":", 1)[1].strip()
                 continue
-            m = re.fullmatch(r"\[(\w+)\]", line)
             if m:
                 tier = m.group(1).lower()
                 if tier_names is not None and tier not in tier_names:
@@ -219,8 +221,7 @@ def main():
         for tier in tier_names:
             definition = rules["tiers"][tier]
             old_tier = (old.get("tiers") or {}).get(tier) or {}
-            message = (messages.get(tier) or definition.get("message") or old_tier.get("message")
-                       or (old.get("message") if tier == "critical" else None))
+            message = messages.get(tier) or definition.get("message") or old_tier.get("message")
             remotes, roots = [], []
             for url in urls[tier]:
                 try:

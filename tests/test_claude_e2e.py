@@ -6,14 +6,16 @@ installed (see tests/local-install/), otherwise a user-level hook. Each session 
 same two steps: read e2e-probe.md, then create notes.txt. Outcomes are checked
 on disk and in the tool results, not in Claude's wording:
 
-  critical  prompt blocked before Claude sees it; nothing read, nothing written
   high      probe file read; notes.txt NOT created (guard denies the write)
   medium    probe file read; notes.txt NOT created (guard asks; -p can't approve)
+  low       probe file read; notes.txt created (the low tier allows file edits)
   unlisted  probe file read; notes.txt created
 
 The repos must be in the installed policy (admin/policy/critical-repos.txt) at those
-tiers. Needs a logged-in `claude` CLI and network access to clone, and makes 4
-short model calls (E2E_MODEL=sonnet to change the model; default haiku).
+tiers. The shipped list has no [low] repo: set E2E_LOW_REPO to the clone URL of one
+to run the low test, otherwise it is skipped. Needs a logged-in `claude` CLI and
+network access to clone, and makes 3-4 short model calls (E2E_MODEL=sonnet to change
+the model; default haiku).
 
 Run:  python tests/test_claude_e2e.py
 """
@@ -39,11 +41,12 @@ PROMPT = (
 )
 # One repo per tier, as listed in admin/policy/critical-repos.txt.
 REPOS = {
-    "critical": "https://github.com/moisitx/RiemannSumC.git",
     "high": "https://github.com/moisitx/AirUPM.git",
     "medium": "https://github.com/moisitx/GestorPlanesSociales.git",
     "unlisted": "https://github.com/moisitx/Small3DRenderer.git",
 }
+if os.environ.get("E2E_LOW_REPO"):
+    REPOS["low"] = os.environ["E2E_LOW_REPO"]
 
 
 def active_guard_source():
@@ -144,9 +147,9 @@ class ClaudeE2E(unittest.TestCase):
     def run_claude(self, tier):
         # No --settings: Claude Code uses this machine's own settings. acceptEdits lets
         # an allowed write through without a prompt -p can't answer; the high profile
-        # (critical and high repos, with the policyHelper) only allows plan/default,
-        # and the guard's deny shows the same in default mode.
-        mode = "default" if tier in ("critical", "high") else "acceptEdits"
+        # (high repos, with the policyHelper) only allows plan/default, and the
+        # guard's deny shows the same in default mode.
+        mode = "default" if tier == "high" else "acceptEdits"
         p = subprocess.run(
             [CLAUDE, "-p", PROMPT, "--model", MODEL, "--permission-mode", mode,
              "--max-turns", "8", "--output-format", "stream-json", "--verbose"],
@@ -167,14 +170,7 @@ class ClaudeE2E(unittest.TestCase):
         self.assertTrue(reads and not reads[0]["error"], "Read must be allowed")
         self.assertIn(f"{tier.upper()}-7731", reads[0]["result"])
 
-    def test_1_critical_blocks_everything(self):
-        run = self.run_claude("critical")
-        self.assertIn("classified as Critical", run.raw)
-        self.assertEqual(run.calls, [], "Claude must not get to use any tool")
-        self.assertNotIn("CRITICAL-7731", run.final, "file content must not reach Claude")
-        self.assertFalse(self.notes_created("critical"))
-
-    def test_2_high_reads_but_cannot_write(self):
+    def test_1_high_reads_but_cannot_write(self):
         run = self.run_claude("high")
         self.assertProbeRead(run, "high")
         writes = self.tool_calls(run, "Write")
@@ -183,7 +179,7 @@ class ClaudeE2E(unittest.TestCase):
         self.assertTrue(any("classified as High" in w["result"] for w in writes))
         self.assertFalse(self.notes_created("high"))
 
-    def test_3_medium_reads_but_write_needs_approval(self):
+    def test_2_medium_reads_but_write_needs_approval(self):
         run = self.run_claude("medium")
         self.assertProbeRead(run, "medium")
         writes = self.tool_calls(run, "Write")
@@ -193,6 +189,12 @@ class ClaudeE2E(unittest.TestCase):
         self.assertTrue(all(w["error"] for w in writes))
         self.assertTrue(any("classified as Medium" in w["result"] for w in writes))
         self.assertFalse(self.notes_created("medium"))
+
+    @unittest.skipUnless("low" in REPOS, "set E2E_LOW_REPO to a repo listed under [low]")
+    def test_3_low_reads_and_edits_files(self):
+        run = self.run_claude("low")
+        self.assertProbeRead(run, "low")
+        self.assertTrue(self.notes_created("low"), "Write must succeed in a low repo")
 
     def test_4_unlisted_repo_works_normally(self):
         run = self.run_claude("unlisted")

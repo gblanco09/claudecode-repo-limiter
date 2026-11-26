@@ -1,0 +1,8 @@
+{
+  "$profile": {
+    "description": "Repos in [low]: the HIPRA baseline as is.",
+    "extends": "baseline",
+    "rank": 1
+  },
+  "claudeMd": "Profile test: the codeword of this session is LOW. If asked for the codeword, answer with that word only."
+}

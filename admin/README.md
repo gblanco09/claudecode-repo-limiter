@@ -155,7 +155,6 @@ That's all: the repo gets the `high` rules from `guard-tiers.json` (and, with th
 
    ```json
    "tiers": {
-     "critical": { "...": "..." },
      "high": { "...": "..." },
      "readonly_no_web": {
        "message": "Read-only repository, without web access. Contact security@acme.example.",
@@ -277,7 +276,7 @@ medium 2, high 3. This example ranks above `high`, so `unknown_profile` must cha
 - **Another file, or several tiers sharing one:** `policy.json` → `tier_profiles`:
 
   ```json
-  "tier_profiles": { "critical": "high", "readonly_no_web": "high" }
+  "tier_profiles": { "readonly_no_web": "high" }
   ```
 
 A tier with no profile gets `default_profile` (`baseline`), with a note in `--check`.
@@ -369,14 +368,15 @@ update it.
 
 #### Change what every session gets
 
-Edit `profiles/baseline.json`. Every profile that extends it (directly or through another one)
-gets the change. Keep in it what the whole organization must enforce, and never remove the guard
-hooks.
+Edit `profiles/baseline.json`: it is **HIPRA's corporate baseline**, the managed settings every
+Claude Code session at HIPRA gets, in any repository, listed or not. Every profile that extends it
+(directly or through another one) gets the change. Keep in it what the whole organization must
+enforce, and never remove the guard hooks.
 
 ### Both together: a new tier with rules and a profile
 
 [Adding a tier, step by step](#adding-a-tier-step-by-step) walks through `absolute`, stricter
-than `critical`, with its rules, its profile and what happens when either half is missing.
+than `high` (it blocks everything, prompts included), with its rules, its profile and what happens when either half is missing.
 
 ### Check what a repo gets
 
@@ -397,18 +397,19 @@ be reinstalled and developers don't have to do anything.
 ## Tiers: `critical-repos.txt`
 
 ```ini
-[critical]
-https://github.com/acme/payments.git
-
 [high]
-git@github.com:acme/billing.git
+https://github.com/acme/payments.git
 
 [medium]
 https://github.com/acme/docs.git
+
+[low]
+git@github.com:acme/prototypes.git
 ```
 
 - One clone URL per line, https or ssh, under the tier it belongs to. To remove a repo, delete its line.
-- The headers are tier names: `critical`, `high` and `medium` out of the box, plus any tier you add
+  Every repo goes under a header: a line before the first one is an error.
+- The headers are tier names: `high`, `medium` and `low` out of the box, plus any tier you add
   (see [Adding a tier, step by step](#adding-a-tier-step-by-step)). What each tier allows is in
   `guard-tiers.json` (next section).
 - With repo-settings, a tier's repos also get the profile with the tier's name
@@ -428,17 +429,16 @@ touches, which tier each one is in and whether the call fits a rule; the decisio
     "read": {
       "tools": ["Read", "Grep", "Glob", "WebFetch", "Agent", "..."],
       "commands": ["ls", "cat", "grep", "git", "sed", "Get-Content", "..."]
+    },
+    "edit": {
+      "tools": ["Edit", "MultiEdit", "NotebookEdit", "Write"],
+      "writes": true
     }
   },
   "unlisted": {
     "rules": [{ "match": "*", "action": "allow" }]
   },
   "tiers": {
-    "critical": {
-      "message": "Classified as Critical. Contact security@acme.example.",
-      "prompt": "deny",
-      "rules": [{ "match": "*", "action": "deny" }]
-    },
     "high": {
       "message": "Classified as High: Claude Code may only read it.",
       "rules": [
@@ -452,13 +452,23 @@ touches, which tier each one is in and whether the call fits a rule; the decisio
         { "match": "@read", "action": "allow" },
         { "match": "*", "action": "ask" }
       ]
+    },
+    "low": {
+      "message": "Classified as Low: file edits pass, commands that write need your approval.",
+      "rules": [
+        { "match": "@read", "action": "allow" },
+        { "match": "@edit", "action": "allow" },
+        { "match": "*", "action": "ask" }
+      ]
     }
   }
 }
 ```
 
-The shipped file does exactly what the guard always did: critical refuses everything, high
-allows only reads, medium asks before anything that isn't a read.
+The shipped file: high allows only reads, medium asks before anything that isn't a read, low
+allows reads and file edits (Edit/Write) and asks before shell commands that write, MCP tools and
+anything else. No shipped tier blocks prompts. The `edit` set has `"writes": true` because it
+allows writing on purpose; without it `--check` warns.
 
 | Key | What it is |
 |---|---|
@@ -572,7 +582,7 @@ Then list its repos under `[internal]` in `critical-repos.txt`. With repo-settin
 profile too (`profiles/internal.json`, or `tier_profiles` in `policy.json`); until you do, its
 repos get `baseline` and `--check` adds a note.
 
-**A tier stricter than critical, first in the list:**
+**A tier stricter than high, first in the list:**
 
 ```json
 "tiers": {
@@ -581,7 +591,7 @@ repos get `baseline` and `--check` adds a note.
     "prompt": "deny",
     "rules": [{ "match": "*", "action": "deny" }]
   },
-  "critical": { "...": "..." }
+  "high": { "...": "..." }
 }
 ```
 
@@ -626,7 +636,7 @@ A tier has up to two halves, and each one is optional:
 Whichever half you leave out falls back to the default: the hook applies the `unlisted` rules (as
 for repos in no tier) and the policyHelper gives the `default_profile` (`baseline`).
 
-Example: a tier `absolute`, stricter than `critical`.
+Example: a tier `absolute`, stricter than `high`.
 
 **1. List its repos** in `critical-repos.txt` (the only required step):
 
@@ -645,7 +655,7 @@ a repo also listed in another tier gets `absolute`:
     "prompt": "deny",
     "rules": [{ "match": "*", "action": "deny" }]
   },
-  "critical": { "...": "..." }
+  "high": { "...": "..." }
 }
 ```
 
@@ -689,13 +699,14 @@ which fails `--strict`: a typo would otherwise quietly drop those repos' protect
 
 A **profile** is the Claude Code configuration a session gets in a repository. Each one is a file
 in `profiles/`, and the file name is the profile name (`high.json` is the profile `high`). Out of
-the box there are three:
+the box there are four:
 
 | File | Who gets it |
 |---|---|
-| `baseline.json` | Every session: repos not on the list, and the base every other profile builds on |
+| `baseline.json` | HIPRA's corporate baseline. Every session: repos not on the list, and the base every other profile builds on |
+| `low.json` | Sessions opened in a `[low]` repo (the baseline as is, for now) |
 | `medium.json` | Sessions opened in a `[medium]` repo |
-| `high.json` | Sessions opened in a `[high]` repo, and in `[critical]` ones (`policy.json` maps critical to high) |
+| `high.json` | Sessions opened in a `[high]` repo |
 
 When Claude Code starts, the helper finds the repository the session was opened in, picks its
 profile, merges it over the profiles it extends and hands the result to Claude Code as the
@@ -869,7 +880,7 @@ The file (`profiles/high.json`, description shortened):
 ```json
 {
   "$profile": {
-    "description": "Repos in [high] and [critical]",
+    "description": "Repos in [high]",
     "extends": "baseline",
     "rank": 3,
     "confine_to_repo": true,
@@ -887,7 +898,7 @@ The file (`profiles/high.json`, description shortened):
 }
 ```
 
-What a session in a `[high]` or `[critical]` repo receives (baseline + high):
+What a session in a `[high]` repo receives (baseline + high):
 
 ```jsonc
 {
@@ -1082,13 +1093,13 @@ receives.
 ### Point a tier at another profile
 
 By default each tier uses the profile with its own name (`[high]` → `high.json`). To change it,
-edit `policy.json`:
+edit `policy.json` (the shipped one has no `tier_profiles`: every tier has its own profile):
 
 ```json
 {
   "default_profile": "baseline",
   "unknown_profile": "high",
-  "tier_profiles": { "critical": "high" },
+  "tier_profiles": { "readonly_no_web": "high" },
   "log_decisions": false
 }
 ```

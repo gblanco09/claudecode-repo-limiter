@@ -1,6 +1,5 @@
 {
   "default_profile": "baseline",
   "unknown_profile": "high",
-  "tier_profiles": { "critical": "high" },
   "log_decisions": false
 }

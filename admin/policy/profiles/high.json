@@ -1,6 +1,6 @@
 {
   "$profile": {
-    "description": "Repos in [high] (and [critical], via policy.json): Opus 5.5 only, plan/default modes, confined to the repo, no web tools.",
+    "description": "Repos in [high]: Opus 5.5 only, plan/default modes, confined to the repo, no web tools.",
     "extends": "baseline",
     "rank": 3,
     "confine_to_repo": true,

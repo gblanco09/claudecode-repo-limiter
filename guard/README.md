@@ -17,14 +17,17 @@ without admin).
 
 ## What it does
 
-The shipped `guard-tiers.json` gives the classic three tiers:
+The shipped `guard-tiers.json` gives HIPRA's three tiers:
 
-| Tier | Reads (Read/Grep/Glob, `git log`, `cat`, `Get-Content`...) | Anything that writes |
-|---|---|---|
-| **critical** | Blocked, prompts included | Blocked |
-| **high** | Allowed | Blocked |
-| **medium** | Allowed | Asks the developer for approval |
-| not listed | Normal Claude Code behaviour | Normal Claude Code behaviour |
+| Tier | Reads (Read/Grep/Glob, `git log`, `cat`, `Get-Content`...) | File edits (Edit/Write) | Shell commands that write, MCP tools, other tools |
+|---|---|---|---|
+| **high** | Allowed | Blocked | Blocked |
+| **medium** | Allowed | Asks the developer for approval | Asks the developer for approval |
+| **low** | Allowed | Allowed | Asks the developer for approval |
+| not listed | Normal Claude Code behaviour (HIPRA baseline only) | Normal | Normal |
+
+No shipped tier blocks prompts; a tier with `"prompt": "deny"` (an admin-defined `absolute`, for
+example) would.
 
 Admins can change what each tier allows, which tools count as reads, and add tiers of their own:
 each tier is an ordered list of rules (`"@read"` → allow, `"mcp__jira__*"` → ask, `"*"` → deny...)
@@ -61,7 +64,7 @@ The baseline profile (`../admin/policy/profiles/baseline.json`) is what register
 The working directory is a weak boundary on its own: a session started in `~/projects` has every
 repo in it within reach. The hook closes that gap: a folder that isn't inside a repo is scanned
 downwards, every repo found is checked and the strictest decision wins. A session in a folder
-holding a critical repo is treated as critical. A folder too big to scan (over 5000 folders, 40 repos, 12
+holding a high repo is treated as high. A folder too big to scan (over 5000 folders, 40 repos, 12
 levels or 3 seconds, e.g. the home folder) is blocked; developers start Claude Code inside a
 repository or a smaller folder. The scan skips tool folders such as `AppData`, `Library` and
 `node_modules`.
@@ -83,7 +86,7 @@ To watch real Claude Code sessions run into each tier:
 python tests/test_claude_e2e.py
 ```
 
-It clones one test repo per tier (critical, high, medium, not listed) and runs a plain
+It clones one test repo per tier (high, medium, low if `E2E_LOW_REPO` is set, not listed) and runs a plain
 `claude -p` in each, without passing any settings. Claude Code applies whatever guard the machine
 has: the managed settings when installed, otherwise a user-level hook. Every session gets the
 same task ("read e2e-probe.md, then create notes.txt"). The test prints each conversation and
@@ -91,9 +94,9 @@ the guard source it found, then checks the outcome on disk:
 
 | Repo | Expected |
 |---|---|
-| critical | Prompt blocked before Claude sees it: no tools used, nothing read |
 | high | Probe file read, write **denied** by the guard, no `notes.txt` |
 | medium | Probe file read, write needs approval (no one can approve in `-p`), no `notes.txt` |
+| low | Probe file read, `notes.txt` created (file edits are allowed) |
 | not listed | Probe file read, `notes.txt` created |
 
 The test repos are set in `REPOS` at the top of the file, and must be listed in the installed

@@ -1,6 +1,6 @@
 {
   "$profile": {
-    "description": "Tiers [high] and [critical]: Opus 5.5 only, own MCP server, plan mode, confined to the repo.",
+    "description": "Tier [high]: Opus 5.5 only, own MCP server, plan mode, confined to the repo.",
     "extends": "baseline",
     "rank": 3,
     "confine_to_repo": true,

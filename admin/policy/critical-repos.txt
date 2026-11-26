@@ -1,18 +1,19 @@
 # One clone URL per line under a tier header. Any format works (https or ssh).
 # The tiers, their messages and what each allows are defined in guard-tiers.json:
-#   [critical]  no access at all
 #   [high]      read-only: anything that writes is blocked
 #   [medium]    reads pass, anything that writes asks the user first
+#   [low]       reads and file edits pass, shell commands that write and other tools ask first
+# Repos in no tier get only the HIPRA baseline (profiles/baseline.json).
 # Any other tier added to guard-tiers.json can be used here the same way.
 # This file is the admin-side source of truth: never deploy it to laptops.
-# Test set: one repo per tier; your other repos (e.g. Small3DRenderer) stay allowed as controls.
-
-[critical]
-https://github.com/moisitx/RiemannSumC.git
-https://github.com/moisitx/TFGTagging.git
+# Test set: your other repos (e.g. Small3DRenderer) stay unlisted as controls.
 
 [high]
+https://github.com/moisitx/RiemannSumC.git
+https://github.com/moisitx/TFGTagging.git
 https://github.com/moisitx/AirUPM.git
 
 [medium]
 https://github.com/moisitx/GestorPlanesSociales.git
+
+[low]

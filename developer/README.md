@@ -77,10 +77,10 @@ tier:
 
 | File | Profile | Adds to the baseline |
 |---|---|---|
-| `settings-unclassified.json` | `baseline` | Nothing: the common base |
+| `settings-unclassified.json` | `baseline` | Nothing: HIPRA's corporate baseline, the common base |
+| `settings-low.json` | `low` | Nothing yet (the guard's low tier rules still apply) |
 | `settings-medium.json` | `medium` | Web tools denied |
 | `settings-high.json` | `high` | Web tools denied, plan mode at start, Opus 5.5 only, confined to the repo, only plan / default modes |
-| `settings-critical.json` | `high` (via `policy.json`) | Same as `high`; the guard also blocks the first prompt, so no work starts |
 
 To see what a specific repository gets: `python admin/tools/build.py --explain <url or folder>`.
 
@@ -103,7 +103,8 @@ What [`make_examples.py`](../admin/tools/make_examples.py) does, file by file:
 
 The current files were generated on 2026-10-20 on Windows 11 with Python 3.12.10 and git 2.54,
 from `admin/policy/` as it is in this repo (policy ids: `critical-repos.json` e56339a88d4241dd,
-`repo-settings.json` 37808eaf0c8d2808). Building the two policy files cloned the history of the
+`repo-settings.json` 37808eaf0c8d2808
+). Building the two policy files cloned the history of the
 four listed repos with the git credentials of the machine that ran it (TFGTagging is private); in CI the
 `POLICY_READ_TOKEN` secret plays that role.
 

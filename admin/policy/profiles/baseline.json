@@ -1,6 +1,6 @@
 {
   "$profile": {
-    "description": "Every session gets this, and every other profile extends it.",
+    "description": "HIPRA corporate baseline: every session gets this, and every other profile extends it.",
     "rank": 0
   },
   "allowManagedHooksOnly": true,

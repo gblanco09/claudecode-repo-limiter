@@ -45,7 +45,7 @@ off the guard and the managed restrictions:
 | Exit, then `claude --dangerously-skip-permissions` | Starts in default mode, not bypass |
 
 Then the tier checks from `tests/local-install/README.md` still apply in each test repo
-(critical blocked, high read-only, medium asks, unlisted normal): with the
+(high read-only, medium asks, low asks only for commands, unlisted normal): with the
 dangerous file in place they must behave exactly the same.
 
 ## If something gets through

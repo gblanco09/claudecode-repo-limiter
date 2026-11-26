@@ -32,9 +32,9 @@ PATHS = {"${CRG_PYTHON}": HOME + r"\python\python.exe",
 POLICY_HELPER = {"policyHelper": {"path": HOME + r"\crg-policy-helper.exe",
                                   "timeoutMs": 15000, "refreshIntervalMs": 900000}}
 # Example session folders, one per tier (the env block records them).
-SESSIONS = [("critical", r"C:\Users\dev\repos\payments"),
-            ("high", r"C:\Users\dev\repos\billing"),
+SESSIONS = [("high", r"C:\Users\dev\repos\payments"),
             ("medium", r"C:\Users\dev\repos\docs"),
+            ("low", r"C:\Users\dev\repos\website"),
             ("unclassified", None)]
 UNCLASSIFIED_FOLDER = r"C:\Users\dev\repos\other-project"
 

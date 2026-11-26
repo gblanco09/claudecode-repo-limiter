@@ -27,6 +27,11 @@
         "get-command", "gcm", "get-help", "convertto-json", "convertfrom-json", "get-date",
         "get-unique", "gu"
       ]
+    },
+    "edit": {
+      "description": "Tools that only edit files (used by the low tier). Shell commands are not in it: a Bash/PowerShell call that writes still asks.",
+      "tools": ["Edit", "MultiEdit", "NotebookEdit", "Write"],
+      "writes": true
     }
   },
   "unlisted": {
@@ -34,11 +39,6 @@
     "rules": [{ "match": "*", "action": "allow" }]
   },
   "tiers": {
-    "critical": {
-      "message": "This repository is classified as Critical by Security. Claude Code is not permitted to read, modify or run commands in it. Contact security@acme.example if you need an exception.",
-      "prompt": "deny",
-      "rules": [{ "match": "*", "action": "deny" }]
-    },
     "high": {
       "message": "This repository is classified as High. Claude Code may only read it; changes and commands that write are blocked.",
       "rules": [
@@ -50,6 +50,14 @@
       "message": "This repository is classified as Medium. Changes and commands that write need your explicit approval.",
       "rules": [
         { "match": "@read", "action": "allow" },
+        { "match": "*", "action": "ask" }
+      ]
+    },
+    "low": {
+      "message": "This repository is classified as Low. Claude Code may read and edit files; shell commands that write and other tools need your explicit approval.",
+      "rules": [
+        { "match": "@read", "action": "allow" },
+        { "match": "@edit", "action": "allow" },
         { "match": "*", "action": "ask" }
       ]
     }
