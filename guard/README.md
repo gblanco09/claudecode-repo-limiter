@@ -1,4 +1,4 @@
-# guard: the critical-repo hook
+# guard: the repository tier hook (`critical-repo-guard`)
 
 A Claude Code `PreToolUse` / `UserPromptSubmit` hook that limits what Claude Code can do in each
 repository, by tier. Which repos are in which tier is `../admin/policy/critical-repos.txt`; what
